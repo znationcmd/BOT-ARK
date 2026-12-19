@@ -85,7 +85,7 @@ assets["/index.html"][1] = Buffer.from(homepage.replace("</head>",completeThemeL
 
 Bun.serve({
   port: Number(Bun.env.PORT || 8080),
-  fetch(request) {
+  async fetch(request) {
     if (request.method !== "GET" && request.method !== "HEAD" && !(request.method==="POST" && new URL(request.url).pathname==="/api/platforms")) {
       return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     }
