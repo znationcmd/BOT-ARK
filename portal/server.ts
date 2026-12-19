@@ -43,12 +43,12 @@ assets["/manifest.webmanifest"][1] = Buffer.from(JSON.stringify(neonManifest)).t
 const portalScript = Buffer.from(assets["/app.js"][1],"base64").toString("utf8");
 const adventCatalog = [["500 lingots de métal","⚒️"],["3 Cryopods","🧊"],["1 selle de Spino","🦕"],["300 pâtes de ciment","🧱"],["200 cristaux","💎"],["50 éléments","🔷"],["1 longue-vue","🔭"],["1 lance-roquettes","🚀"],["1 selle de Rex","🦖"],["20 breuvages médicinaux","🧪"],["1 selle de Yutyrannus","🦖"],["500 polymères","📦"],["100 éléments","🔷"],["1 selle de Giganotosaure","🦖"],["25 gâteaux aux légumes sucrés","🍰"],["1 selle d’Argentavis","🦅"],["1 carabine à canon long","🎯"],["1 000 polymères","📦"],["1 gourde en polymère","💧"],["1 selle de Thérizinosaure","🦖"],["2 000 lingots de métal","⚒️"],["10 Cryopods","🧊"],["250 éléments","🔷"],["1 selle de Dreadnoughtus","🦕"]];
 const adventScript = portalScript.replace(/const gifts = \[[\s\S]*?\];/, "const gifts = " + JSON.stringify(adventCatalog.map(([name])=>name)) + ";\nconst giftIcons = " + JSON.stringify(adventCatalog.map(([,icon])=>icon)) + ";")
-  .replace("const label = used ? gifts[date - 1] : available ? 'À ouvrir' : 'Verrouillée';", "const label = used || available ? gifts[date - 1] : 'Verrouillée';")
-  .replace("parcel.textContent = used ? '✓' : '🎁';", "parcel.textContent = used || available ? giftIcons[date - 1] : '🔒';")
-  .replace("status.textContent = label;", "status.textContent = label; if (used || available) { const subtitle = document.createElement('small'); subtitle.className = 'advent-card-status'; subtitle.textContent = used ? '✓ Récupéré' : '+' + adventRewards[date - 1] + ' crédits · Ouvrir'; status.append(subtitle); }");
+  .replace("const label = used ? gifts[date - 1] : available ? 'À ouvrir' : 'Verrouillée';", "const label = used ? gifts[date - 1] : available ? 'À ouvrir' : 'Verrouillée';")
+  .replace("parcel.textContent = used ? '✓' : '🎁';", "parcel.textContent = used ? giftIcons[date - 1] : available ? '🎁' : '🔒';")
+  .replace("status.textContent = label;", "status.textContent = label; if (used) { const subtitle = document.createElement('small'); subtitle.className = 'advent-card-status'; subtitle.textContent = '✓ Récupéré'; status.append(subtitle); }");
 assets["/app.js"][1] = Buffer.from(adventScript).toString("base64");
 const homepage = Buffer.from(assets["/index.html"][1], "base64").toString("utf8");
-assets["/index.html"][1] = Buffer.from(homepage.replace(/app\.js\?v=[0-9a-f]{16}/, "app.js?v=20261219-avent-lots").replace("</head>", neonLink+"</head>").replace(/(<meta name="theme-color" content=")[^"]+/, "$1#211133").replace("</nav>", '<a href="/bibliotheque">Bibliothèque</a></nav>').replace(/data-release="[^"]+"/, 'data-release="20261219-boutons-3d"')).toString("base64");
+assets["/index.html"][1] = Buffer.from(homepage.replace(/app\.js\?v=[0-9a-f]{16}/, "app.js?v=20261219-avent-surprise").replace("</head>", neonLink+"</head>").replace(/(<meta name="theme-color" content=")[^"]+/, "$1#211133").replace("</nav>", '<a href="/bibliotheque">Bibliothèque</a></nav>').replace(/data-release="[^"]+"/, 'data-release="20261219-avent-surprise"')).toString("base64");
 
 Bun.serve({
   port: Number(Bun.env.PORT || 8080),
