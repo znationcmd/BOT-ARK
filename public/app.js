@@ -82,7 +82,7 @@ async function api(url,body,method=body?'POST':'GET'){
  const data=await response.json();if(!response.ok){if(response.status===401&&!url.includes('login')){me.loggedIn=false;render()}throw Error(data.error||'error')}return data;
 }
 function demoState(){const seasons={fr:'Saison 01 · L’éveil de l’île',en:'Season 01 · Island awakening',de:'Saison 01 · Erwachen der Insel',es:'Temporada 01 · El despertar de la isla',it:'Stagione 01 · Il risveglio dell’isola',ru:'Сезон 01 · Пробуждение острова'};const names={fr:['Apprivoise ton premier Raptor','Explore les ruines anciennes','Relève le défi des boss'],en:['Tame your first Raptor','Explore ancient ruins','Take on the boss challenge'],de:['Zähme deinen ersten Raptor','Erkunde alte Ruinen','Bestehe die Boss-Herausforderung'],es:['Domestica tu primer Raptor','Explora ruinas antiguas','Supera el desafío de jefes'],it:['Addomestica il primo Raptor','Esplora le rovine antiche','Affronta la sfida dei boss'],ru:['Приручи первого раптора','Исследуй древние руины','Пройди испытание боссов']};const now=Date.now();const season={id:1,name:seasons[language]||seasons.en,starts_at:new Date(now-86400000*8).toISOString(),ends_at:new Date(now+86400000*22).toISOString(),xp_per_tier:100,status:'published'};const quests=(names[language]||names.en).map((title,i)=>({id:i+1,title,description:['Raptor','The Island','Broodmother'][i],kind:['tame','explore','boss'][i],period:['daily','weekly','season'][i],xp:[150,250,500][i],goal:[3,5,1][i],progress:[1,3,0][i],completed:false,season_id:1,enabled:true}));const rewards=Array.from({length:12},(_,i)=>({id:i+1,tier:Math.floor(i/2)+1,title:[tr('role')+' · Survivor',tr('premium')+' · Explorer'][i%2],description:tr(i%2?'manual':'role'),premium:Boolean(i%2),unlocked:i<8,claim_status:i<2?'delivered':null,kind:i%2?'manual':'role'}));return {season,seasons:[season],quests,allQuests:quests,rewards,pass:{season,xp:420,tier:4,premium:false,rewards},leaderboard:[{name:'Astrid',xp:1850},{name:'Derek',xp:1420},{name:'Ragnar',xp:1180},{name:'Freya',xp:960}],tickets:[{id:12,title:tr('newTicket'),user_id:'Derek',status:'open',created_at:new Date(now-3600000).toISOString()}],stats:{members:128,tickets:3,pending:5},claims:[],members:[{user_id:'10000000000001',name:'Derek',platform:'Xbox',game_id:'ARK-EXAMPLE',verified:true,premium:false}],audit:[],logs:[],rewardClaims:[]}}
-async function refresh(){if(demo){state=demoState();render();return}me=await api('/api/me');if(me.loggedIn&&!me.discordLinked&&me.discordAccountUrl&&!sessionStorage.getItem('bot-ark-discord-link-tried')){sessionStorage.setItem('bot-ark-discord-link-tried','1');location.href=me.discordAccountUrl;return}if(me.loggedIn){if(!selectedGuild)selectedGuild=me.guildId||me.guilds.find(g=>g.installed!==false)?.id||me.guilds[0]?.id||'';const selected=me.guilds.find(g=>String(g.id)===String(selectedGuild));if(selected?.installed!==false&&selectedGuild)state=await api('/api/state');else state={};}render()}
+async function refresh(){if(demo){state=demoState();render();return}me=await api('/api/me');if(me.loggedIn){if(!selectedGuild)selectedGuild=me.guildId||me.guilds.find(g=>g.installed!==false)?.id||me.guilds[0]?.id||'';const selected=me.guilds.find(g=>String(g.id)===String(selectedGuild));if(selected?.installed!==false&&selectedGuild)state=await api('/api/state');else state={};}render()}
 function navigation(){
  const allowed=new Map(nav.filter(([key])=>!adminPages.includes(key)||isStaff()).map(x=>[x[0],x]));
  const navHtml=navGroups.map(([title,items])=>{
@@ -93,7 +93,7 @@ function navigation(){
  $('#install').textContent='↓ '+tr('install');
  $('#account').textContent=demo?tr('login'):me.loggedIn?tr('logout'):tr('login');
  $('#language').value=language;const ml=$('#mobile-language');if(ml)ml.value=language;$('#page-title').textContent=labelFor(page);
- document.documentElement.lang=language;document.title=`CMD BOT ARK · ${labelFor(page)}`;
+ document.documentElement.lang=language;document.title=`CMD EXTINCTION ARK · ${labelFor(page)}`;
  const select=$('#guild-select');select.hidden=!me.loggedIn||!me.guilds.length;
  if(!select.hidden){select.innerHTML=me.guilds.filter(g=>g.installed!==false).map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');select.value=selectedGuild}
  renderGuildRail();
@@ -153,7 +153,7 @@ function loginView(){
    <div class="portal-center">
     <div class="modmap-kicker">ARK: SURVIVAL ASCENDED</div>
     <img class="modmap-logo" src="/icon-512.png?v=11" alt="BOT ARK">
-    <h1 class="modmap-title"><span>◢</span> CMD BOT ARK <span>◤</span></h1>
+    <h1 class="modmap-title"><span>◢</span> CMD EXTINCTION ARK <span>◤</span></h1>
     <a href="https://cmd-top-serveur-production.up.railway.app/" target="_blank" rel="noopener" title="CMD Officiel · Propriétaire du réseau" style="display:inline-flex;align-items:center;gap:7px;margin:8px auto 0;padding:6px 10px;border:1px solid #8b5cf666;border-radius:999px;background:#8b5cf618;color:#e9d5ff;text-decoration:none;font-size:11px;font-weight:900;letter-spacing:.6px"><img src="/cmd-official.svg?v=20261008" alt="CMD" style="width:22px;height:22px">CMD OFFICIEL</a>
     <p class="modmap-subtitle">VALHALLA EXTINCTION · Dashboard communautaire ARK</p>
     <div class="system-pill"><span></span>SYSTÈME ACTIF</div>
@@ -202,7 +202,7 @@ function homeView(){
    <div class="portal-center">
     <div class="modmap-kicker">ARK: SURVIVAL ASCENDED</div>
     <img class="modmap-logo" src="/icon-512.png?v=11" alt="BOT ARK">
-    <h1 class="modmap-title"><span>◢</span> CMD BOT ARK <span>◤</span></h1>
+    <h1 class="modmap-title"><span>◢</span> CMD EXTINCTION ARK <span>◤</span></h1>
     <a href="https://cmd-top-serveur-production.up.railway.app/" target="_blank" rel="noopener" title="CMD Officiel · Propriétaire du réseau" style="display:inline-flex;align-items:center;gap:7px;margin:8px auto 0;padding:6px 10px;border:1px solid #8b5cf666;border-radius:999px;background:#8b5cf618;color:#e9d5ff;text-decoration:none;font-size:11px;font-weight:900;letter-spacing:.6px"><img src="/cmd-official.svg?v=20261008" alt="CMD" style="width:22px;height:22px">CMD OFFICIEL</a>
     <p class="modmap-subtitle">VALHALLA EXTINCTION · ${esc(state.season?.name||tr('noSeason'))}</p>
     <div class="system-pill"><span></span>${me.bot?.ready?'BOT DISCORD CONNECTÉ':'SYSTÈME ACTIF'}</div>
