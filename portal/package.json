@@ -1,0 +1,11 @@
+{
+  "name": "cmd-extinction-ark-portal",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "bun run server.ts"
+  },
+  "dependencies": {
+    "bun": "^1.2.0"
+  }
+}
