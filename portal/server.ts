@@ -39,8 +39,10 @@ const neonManifest = JSON.parse(Buffer.from(assets["/manifest.webmanifest"][1],"
 neonManifest.theme_color = "#211133";
 neonManifest.background_color = "#130b23";
 assets["/manifest.webmanifest"][1] = Buffer.from(JSON.stringify(neonManifest)).toString("base64");
+const portalScript = Buffer.from(assets["/app.js"][1],"base64").toString("utf8");
+assets["/app.js"][1] = Buffer.from(portalScript.replace("Trousse de survie","Gourde en polymère")).toString("base64");
 const homepage = Buffer.from(assets["/index.html"][1], "base64").toString("utf8");
-assets["/index.html"][1] = Buffer.from(homepage.replace("</head>", neonLink+"</head>").replace(/(<meta name="theme-color" content=")[^"]+/, "$1#211133").replace("</nav>", '<a href="/bibliotheque">Bibliothèque</a></nav>').replace(/data-release="[^"]+"/, 'data-release="20261219-violet-vert-fluo"')).toString("base64");
+assets["/index.html"][1] = Buffer.from(homepage.replace(/app\.js\?v=[0-9a-f]{16}/, "app.js?v=20261219-canteen").replace("</head>", neonLink+"</head>").replace(/(<meta name="theme-color" content=")[^"]+/, "$1#211133").replace("</nav>", '<a href="/bibliotheque">Bibliothèque</a></nav>').replace(/data-release="[^"]+"/, 'data-release="20261219-gourde-polymer"')).toString("base64");
 
 Bun.serve({
   port: Number(Bun.env.PORT || 8080),
