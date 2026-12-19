@@ -123,7 +123,7 @@ bindArkGuildLogoFallback();
 function renderGuildRail(){ensureGuildVisualStyles();
  const rail=$('#guild-rail'),context=$('#server-context'),strip=$('#mobile-guild-strip');if(!rail||!context)return;
  if(!me.loggedIn||!me.guilds?.length){
-  rail.innerHTML='';context.innerHTML=`<strong>BOT ARK</strong><small>Discord non sélectionné</small>${me.bot?.inviteUrl?`<a class="smallbtn" href="${esc(inviteBotUrl())}" target="_blank" rel="noopener">＋ ${esc(tr('inviteBot'))}</a>`:''}`;
+  rail.innerHTML='';context.innerHTML=`<strong>EXTINCTION ARK</strong><small>Discord non sélectionné</small>${me.bot?.inviteUrl?`<a class="smallbtn" href="${esc(inviteBotUrl())}" target="_blank" rel="noopener">＋ ${esc(tr('inviteBot'))}</a>`:''}`;
   if(strip){strip.innerHTML='';strip.hidden=true}
   return;
  }
