@@ -90,7 +90,7 @@ function start(db,env=process.env) {
   const servers={};
   for(const map of maps) {
     const key='RCON_'+map+'_';
-    const host=env[key+'HOST'],port=Number(env[key+'PORT']),password=env[key+'PASSWORD'];
+    const host=env[key+'HOST'],port=Number(env[key+'PORT']),password=env[key+'PASSWORD'] || env.RCON_PASSWORD;
     if(!host || !port || !password) return;
     servers[map]={host,port,password};
   }
