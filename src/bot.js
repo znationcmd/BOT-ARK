@@ -11,6 +11,12 @@ function desc(builder,key){builder.setDescription(t('fr',key).slice(0,100)).setD
 function commands(){const b=name=>new SlashCommandBuilder().setName(name).setDMPermission(false);return[
  desc(b('dashboard'),'connectDiscord'),desc(b('quetes'),'quests'),desc(b('pass'),'pass'),desc(b('classement'),'leaderboard'),desc(b('ia'),'assistant'),desc(b('aide'),'guide'),desc(b('saison'),'seasonCurrent'),
  desc(b('quete'),'submitProof').addIntegerOption(o=>desc(o.setName('id').setRequired(true),'quests')).addStringOption(o=>desc(o.setName('preuve').setRequired(true).setMaxLength(2000),'proof')),
+ b('lier').setDescription('Associer un personnage ARK connecté à ton compte Discord')
+ .addStringOption(o=>o.setName('carte').setDescription('Carte actuelle').setRequired(true).addChoices({name:'Dragontopia',value:'DRAGONTOPIA'},{name:'Astraeos',value:'ASTRAEOS'}))
+ .addStringOption(o=>o.setName('plateforme').setDescription('Plateforme de jeu').setRequired(true).addChoices({name:'PSN',value:'PlayStation'},{name:'Xbox',value:'Xbox'},{name:'Steam',value:'PC'}))
+ .addStringOption(o=>o.setName('nom').setDescription('Nom exact dans la liste des joueurs connectés').setRequired(true).setMaxLength(100)),
+ b('confirmerark').setDescription('Valider la liaison avec le code reçu en jeu')
+ .addStringOption(o=>o.setName('code').setDescription('Code personnel à 8 chiffres').setRequired(true).setMinLength(8).setMaxLength(8)),
  desc(b('recompense'),'claim').addIntegerOption(o=>desc(o.setName('id').setRequired(true),'newReward')),
  desc(b('profil'),'players').addStringOption(o=>desc(o.setName('identifiant').setRequired(true).setMaxLength(100),'gameId')).addStringOption(o=>desc(o.setName('plateforme').setRequired(true),'platform').addChoices({name:'PC',value:'PC'},{name:'Xbox',value:'Xbox'},{name:'PlayStation',value:'PlayStation'})),
  desc(b('ticket'),'newTicket').addStringOption(o=>desc(o.setName('sujet').setRequired(true).setMaxLength(150),'subject')),
@@ -151,6 +157,8 @@ async function onInteraction(i){if(!i.isChatInputCommand()||!i.guildId)return;aw
  case 'quetes':{const rows=await s.quests(g,user);content=rows.length?rows.slice(0,15).map(q=>`**#${q.id} ${q.title}** — ${q.progress}/${q.goal} · ${q.xp} XP · ${tr(q.period)}${q.completed?' ✅':''}`).join('\n'):tr('noSeason');break}
  case 'quete':await s.claimQuest(g,user,i.options.getInteger('id',true),i.options.getString('preuve',true));content=tr('commandSent');break;
  case 'pass':{const p=await s.pass(g,user);content=p.season?`**${p.season.name}**\n${tr('tier')} **${p.tier}** · **${p.xp} XP** · ${tr(p.premium?'premium':'free')}\n`+p.rewards.slice(0,10).map(r=>`#${r.id} · ${r.title} · ${tr('tier')} ${r.tier} · ${tr(r.claim_status||(!r.unlocked?'locked':'claim'))}`).join('\n'):tr('noSeason');break}
+ case 'lier':content=await require('./link-ark').link(db,g,user,{map:i.options.getString('carte',true),platform:i.options.getString('plateforme',true),name:i.options.getString('nom',true)});break;
+ case 'confirmerark':content=await require('./link-ark').link(db,g,user,{code:i.options.getString('code',true)});break;
  case 'recompense':{const c=await s.claimReward(g,user,i.options.getInteger('id',true));try{await deliverRole(c)}catch(e){await s.audit(g,'BOT ARK','reward.delivery_pending',{id:c.id})}content=tr('commandClaim');break}
  case 'profil':await db.query('UPDATE ark_members SET game_id=$3,platform=$4,verified=false WHERE guild_id=$1 AND user_id=$2',[g,user,i.options.getString('identifiant',true),i.options.getString('plateforme',true)]);content=tr('commandProfile');break;
  case 'ticket':{let row=await s.openTicket(g,user,i.options.getString('sujet',true));try{row=await createTicketChannel(row)}catch(e){await s.audit(g,'BOT ARK','ticket.channel_pending',{id:row.id})}content=tr('commandTicket')+` #${row.id}`+(row.channel_id?` <#${row.channel_id}>`:'');break}
