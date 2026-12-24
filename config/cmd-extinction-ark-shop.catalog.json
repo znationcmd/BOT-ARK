@@ -364,5 +364,67 @@
       "starter"
     ],
     "notes": "These are intended workflows, not active integrations. Game-side ordering requires a verified in-game mod/command receiver; do not debit or claim delivery until acknowledged."
-  }
+  },
+  "creatureModRegistry": [
+    {
+      "id": 988797,
+      "name": "ARK Omega",
+      "key": "ark_omega",
+      "assignedMaps": [
+        "astraeos"
+      ],
+      "creatureCatalogStatus": "unverified",
+      "allowUnverifiedDelivery": false
+    },
+    {
+      "id": 932714,
+      "name": "Primal Chaos",
+      "key": "primal_chaos",
+      "assignedMaps": [
+        "ragnarok"
+      ],
+      "creatureCatalogStatus": "unverified",
+      "allowUnverifiedDelivery": false
+    },
+    {
+      "id": 943030,
+      "name": "Annunaki",
+      "key": "annunaki",
+      "assignedMaps": [],
+      "creatureCatalogStatus": "unverified",
+      "allowUnverifiedDelivery": false
+    },
+    {
+      "id": 1012579,
+      "name": "Extinction Core Ascended",
+      "key": "extinction_core_ascended",
+      "assignedMaps": [],
+      "creatureCatalogStatus": "unverified",
+      "allowUnverifiedDelivery": false
+    },
+    {
+      "id": 952367,
+      "name": "Descended",
+      "key": "descended",
+      "assignedMaps": [],
+      "creatureCatalogStatus": "unverified",
+      "allowUnverifiedDelivery": false
+    },
+    {
+      "id": 1442825,
+      "name": "ARK Supreme",
+      "key": "ark_supreme",
+      "assignedMaps": [],
+      "creatureCatalogStatus": "unverified",
+      "allowUnverifiedDelivery": false
+    },
+    {
+      "id": 1065717,
+      "name": "Nemesis",
+      "key": "nemesis",
+      "assignedMaps": [],
+      "creatureCatalogStatus": "unverified",
+      "allowUnverifiedDelivery": false
+    }
+  ]
 }
