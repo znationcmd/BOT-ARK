@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "name": "CMD EXTINCTION ARK",
+  "currency": {
+    "name": "Pièces Extinction",
+    "symbol": "PE",
+    "startingBalance": 2500,
+    "playtimeReward": {
+      "coins": 100,
+      "intervalMinutes": 60
+    }
+  },
+  "maps": [
+    {
+      "id": "astraeos",
+      "name": "Astraeos",
+      "mods": [
+        "Primal Chaos"
+      ],
+      "allowedCategories": [
+        "resources",
+        "equipment",
+        "building",
+        "starter",
+        "vanilla_dinos",
+        "primal_chaos"
+      ]
+    },
+    {
+      "id": "dragontopia",
+      "name": "Dragontopia",
+      "mods": [],
+      "allowedCategories": [
+        "resources",
+        "equipment",
+        "building",
+        "starter",
+        "vanilla_dinos"
+      ]
+    }
+  ],
+  "products": [
+    {
+      "id": "stone_500",
+      "name": "Pierre x500",
+      "category": "resources",
+      "price": 100,
+      "itemClass": "PrimalItemResource_Stone_C",
+      "quantity": 500
+    },
+    {
+      "id": "wood_500",
+      "name": "Bois x500",
+      "category": "resources",
+      "price": 100,
+      "itemClass": "PrimalItemResource_Wood_C",
+      "quantity": 500
+    },
+    {
+      "id": "metal_ingot_100",
+      "name": "Lingots de métal x100",
+      "category": "resources",
+      "price": 450,
+      "itemClass": "PrimalItemResource_MetalIngot_C",
+      "quantity": 100
+    },
+    {
+      "id": "hide_200",
+      "name": "Peau x200",
+      "category": "resources",
+      "price": 180,
+      "itemClass": "PrimalItemResource_Hide_C",
+      "quantity": 200
+    },
+    {
+      "id": "fiber_500",
+      "name": "Fibres x500",
+      "category": "resources",
+      "price": 100,
+      "itemClass": "PrimalItemResource_Fibers_C",
+      "quantity": 500
+    }
+  ],
+  "policies": {
+    "starterOncePerPlayerPerMap": true,
+    "primalChaosOnlyOn": [
+      "astraeos"
+    ],
+    "requireVerifiedPlayer": true,
+    "requireConfirmedDeliveryBeforeDebit": true,
+    "refundOnDeliveryFailure": true,
+    "defaultProductEnabled": false
+  },
+  "integration": {
+    "status": "requires_backend_mapping",
+    "notes": "Catalog draft. No direct delivery or payment is enabled until backend mappings and Nitrado integration are validated."
+  }
+}
