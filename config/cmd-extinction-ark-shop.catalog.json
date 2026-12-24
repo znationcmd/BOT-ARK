@@ -96,6 +96,176 @@
       "price": 100,
       "itemClass": "PrimalItemResource_Fibers_C",
       "quantity": 500
+    },
+    {
+      "id": "runic_wyvern",
+      "name": "Wyverne runique",
+      "category": "dragontopia_modded_dinos",
+      "price": 12000,
+      "maps": [
+        "dragontopia"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
+    },
+    {
+      "id": "moro_indominus",
+      "name": "Moro Indominus Rex",
+      "category": "dragontopia_modded_dinos",
+      "price": 18000,
+      "maps": [
+        "dragontopia"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
+    },
+    {
+      "id": "sparky",
+      "name": "Sparky",
+      "category": "dragontopia_modded_dinos",
+      "price": 8500,
+      "maps": [
+        "dragontopia"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
+    },
+    {
+      "id": "desolatitan",
+      "name": "Desolatitan",
+      "category": "dragontopia_modded_dinos",
+      "price": 20000,
+      "maps": [
+        "dragontopia"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
+    },
+    {
+      "id": "shiny_dino",
+      "name": "Créature Shiny (sélection à définir)",
+      "category": "dragontopia_modded_dinos",
+      "price": 10000,
+      "maps": [
+        "dragontopia"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
+    },
+    {
+      "id": "primal_dino",
+      "name": "Créature Primal Chaos (sélection à définir)",
+      "category": "primal_chaos",
+      "price": 12000,
+      "maps": [
+        "astraeos"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
+    },
+    {
+      "id": "scs_pack",
+      "name": "Pack SCS (contenu à définir)",
+      "category": "building",
+      "price": 1500,
+      "maps": [
+        "astraeos",
+        "dragontopia"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
+    },
+    {
+      "id": "cyber_pack",
+      "name": "Pack Cyber Structures (contenu à définir)",
+      "category": "building",
+      "price": 2000,
+      "maps": [
+        "astraeos",
+        "dragontopia"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
+    },
+    {
+      "id": "gaia_potions",
+      "name": "Gaia Potions (sélection à définir)",
+      "category": "equipment",
+      "price": 750,
+      "maps": [
+        "astraeos",
+        "dragontopia"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
+    },
+    {
+      "id": "wall_decor",
+      "name": "Pack Wall Decor (contenu à définir)",
+      "category": "building",
+      "price": 500,
+      "maps": [
+        "astraeos",
+        "dragontopia"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
+    },
+    {
+      "id": "omega_teleporter",
+      "name": "Omega Teleporter (modèle à définir)",
+      "category": "building",
+      "price": 5000,
+      "maps": [
+        "astraeos",
+        "dragontopia"
+      ],
+      "enabled": false,
+      "delivery": {
+        "status": "awaiting_verified_class_and_backend",
+        "className": null
+      },
+      "purchaseLimit": 1
     }
   ],
   "policies": {
@@ -112,7 +282,7 @@
     ]
   },
   "integration": {
-    "status": "requires_backend_mapping",
+    "status": "catalog_prepared_delivery_unverified",
     "notes": "Map-specific mod availability supplied by owner; exact spawn class IDs and delivery integration require validation. No automatic purchasing enabled."
   }
 }
