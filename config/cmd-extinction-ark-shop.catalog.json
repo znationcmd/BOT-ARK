@@ -15,7 +15,7 @@
       "id": "astraeos",
       "name": "Astraeos",
       "mods": [
-        "Primal Chaos",
+        "ARK Omega",
         "SCS",
         "Cyber Structures",
         "Gaia Potions",
@@ -28,8 +28,9 @@
         "building",
         "starter",
         "vanilla_dinos",
-        "primal_chaos"
-      ]
+        "ark_omega"
+      ],
+      "battlePassTheme": "ark_omega"
     },
     {
       "id": "dragontopia",
@@ -53,7 +54,24 @@
         "starter",
         "vanilla_dinos",
         "dragontopia_modded_dinos"
-      ]
+      ],
+      "battlePassTheme": "dragontopia"
+    },
+    {
+      "id": "ragnarok",
+      "name": "Ragnarok",
+      "mods": [
+        "Primal Chaos"
+      ],
+      "allowedCategories": [
+        "resources",
+        "equipment",
+        "building",
+        "starter",
+        "vanilla_dinos",
+        "primal_chaos"
+      ],
+      "battlePassTheme": "primal_chaos"
     }
   ],
   "products": [
@@ -178,7 +196,7 @@
       "category": "primal_chaos",
       "price": 12000,
       "maps": [
-        "astraeos"
+        "ragnarok"
       ],
       "enabled": false,
       "delivery": {
@@ -271,7 +289,7 @@
   "policies": {
     "starterOncePerPlayerPerMap": true,
     "primalChaosOnlyOn": [
-      "astraeos"
+      "ragnarok"
     ],
     "requireVerifiedPlayer": true,
     "requireConfirmedDeliveryBeforeDebit": true,
@@ -279,6 +297,9 @@
     "defaultProductEnabled": false,
     "dragontopiaModdedDinosOnlyOn": [
       "dragontopia"
+    ],
+    "arkOmegaOnlyOn": [
+      "astraeos"
     ]
   },
   "integration": {
