@@ -283,7 +283,19 @@
   },
   "integration": {
     "status": "catalog_prepared_delivery_unverified",
-    "notes": "Map-specific mod availability supplied by owner; exact spawn class IDs and delivery integration require validation. No automatic purchasing enabled."
+    "notes": "Mod's native admin shop/coins/rewards work without cluster backend. Do not equate this catalog's proposed PE currency with native Shop & Auctions coins until reconciliation; external purchases require validated RCON and player ID. Never debit without confirmation.",
+    "provider": "Shop & Auctions (ASA)",
+    "ui": "Hold R wheel -> Shop & Auctions",
+    "delivery": "mod mailbox",
+    "requires": "Shop & Auctions cluster backend (Cloudflare Worker + D1) for cross-map market, Discord and offline external purchases; backend 8q+ for ShopAdminShop RCON purchase",
+    "verifiedCommands": {
+      "adminShopBuy": "ScriptCommand ShopAdminShop buy <player> <nr> [qty]",
+      "checkBalance": "ScriptCommand ShopCoins check <player>",
+      "linkDiscord": "ScriptCommand ShopLink <player> <Discord user ID>",
+      "status": "ScriptCommand ShopStatus"
+    },
+    "rconCommandExecution": "Not yet connected or tested",
+    "backendStatus": "Not yet verified"
   },
   "orderChannels": [
     "in_game",
