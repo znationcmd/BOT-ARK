@@ -15,7 +15,12 @@
       "id": "astraeos",
       "name": "Astraeos",
       "mods": [
-        "Primal Chaos"
+        "Primal Chaos",
+        "SCS",
+        "Cyber Structures",
+        "Gaia Potions",
+        "Wall Decor",
+        "Omega Teleporter"
       ],
       "allowedCategories": [
         "resources",
@@ -29,13 +34,25 @@
     {
       "id": "dragontopia",
       "name": "Dragontopia",
-      "mods": [],
+      "mods": [
+        "Shiny",
+        "Runic Wyverns",
+        "Moro Indominus Rex",
+        "Sparky",
+        "Desolatitan",
+        "SCS",
+        "Cyber Structures",
+        "Gaia Potions",
+        "Wall Decor",
+        "Omega Teleporter"
+      ],
       "allowedCategories": [
         "resources",
         "equipment",
         "building",
         "starter",
-        "vanilla_dinos"
+        "vanilla_dinos",
+        "dragontopia_modded_dinos"
       ]
     }
   ],
@@ -89,10 +106,13 @@
     "requireVerifiedPlayer": true,
     "requireConfirmedDeliveryBeforeDebit": true,
     "refundOnDeliveryFailure": true,
-    "defaultProductEnabled": false
+    "defaultProductEnabled": false,
+    "dragontopiaModdedDinosOnlyOn": [
+      "dragontopia"
+    ]
   },
   "integration": {
     "status": "requires_backend_mapping",
-    "notes": "Catalog draft. No direct delivery or payment is enabled until backend mappings and Nitrado integration are validated."
+    "notes": "Map-specific mod availability supplied by owner; exact spawn class IDs and delivery integration require validation. No automatic purchasing enabled."
   }
 }
