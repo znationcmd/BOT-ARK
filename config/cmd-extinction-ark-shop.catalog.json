@@ -284,5 +284,32 @@
   "integration": {
     "status": "catalog_prepared_delivery_unverified",
     "notes": "Map-specific mod availability supplied by owner; exact spawn class IDs and delivery integration require validation. No automatic purchasing enabled."
+  },
+  "orderChannels": [
+    "in_game",
+    "discord",
+    "website"
+  ],
+  "fulfillment": {
+    "preferred": "in_game_inventory",
+    "websiteRequired": false,
+    "playerLinkRequired": true,
+    "serverAcknowledgementRequired": true,
+    "allowUnverifiedDelivery": false,
+    "orderStatuses": [
+      "pending",
+      "processing",
+      "delivered",
+      "failed"
+    ],
+    "sources": [
+      "in_game",
+      "discord",
+      "website",
+      "battle_pass",
+      "quests",
+      "starter"
+    ],
+    "notes": "These are intended workflows, not active integrations. Game-side ordering requires a verified in-game mod/command receiver; do not debit or claim delivery until acknowledged."
   }
 }
