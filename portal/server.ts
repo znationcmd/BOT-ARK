@@ -130,6 +130,15 @@ Bun.serve({
     }
     const url = new URL(request.url);
     const pathname = url.pathname;
+    if(pathname==="/api/extinction/shop/catalog"&&request.method==="GET"){
+      const catalog=await import("../config/cmd-extinction-ark-shop.catalog.json");
+      const data=catalog.default;
+      const map=String(url.searchParams.get("map")||"").toLowerCase();
+      if(map&&!data.maps.some((m:{id:string})=>m.id===map))return Response.json({ok:false,error:"Carte inconnue"},{status:400});
+      const products=data.products.filter((p:{maps?:string[]})=>!map||!p.maps||p.maps.includes(map)).map((p:{id:string,name:string,category:string,price:number,maps?:string[],enabled?:boolean,delivery?:{status?:string}})=>({id:p.id,name:p.name,category:p.category,price:p.price,maps:p.maps||data.maps.map((m:{id:string})=>m.id),available:p.enabled===true&&p.delivery?.status==="verified"}));
+      return Response.json({ok:true,name:data.name,maps:data.maps.map((m:{id:string,name:string,mods:string[]})=>({id:m.id,name:m.name,mods:m.mods})),currency:data.currency,products,checkoutEnabled:false,deliveryStatus:"awaiting_game_receiver"},{headers:{"Cache-Control":"no-store"}});
+    }
+
     if(pathname==="/api/link-device"&&request.method==="POST"){let code="";try{const data=await request.json();code=String(data.code||"").replace(/\s/g,"")}catch{}const record=pendingLinks.get(code);if(!record||record.expires<Date.now())return Response.json({error:"Code expiré ou invalide"},{status:400});pendingLinks.delete(code);if(bridgeSecret.length<32)return Response.json({error:"Configuration session manquante"},{status:503});const data=Buffer.from(JSON.stringify({v:1,id:record.id,name:record.name,exp:Date.now()+2592000000})).toString("base64url");return Response.json({linked:true,name:record.name},{headers:{"Cache-Control":"no-store","Set-Cookie":"cmd_ark_account="+data+"."+signature(data)+"; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax"}})}
     if(pathname==="/api/cluster-status"){const data=await liveCluster();return accountJson(data,data.ok?200:503);}
     if(pathname==="/serveurs"||pathname==="/serveurs/"){
