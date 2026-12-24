@@ -373,8 +373,26 @@
       "assignedMaps": [
         "astraeos"
       ],
-      "creatureCatalogStatus": "unverified",
-      "allowUnverifiedDelivery": false
+      "creatureCatalogStatus": "public_references_found_server_unverified",
+      "allowUnverifiedDelivery": false,
+      "catalogSource": "https://arkcodes.com/mods/988797/ark-omega-ascended/dinos",
+      "creatures": [
+        {
+          "className": "Beaver_Character_BP_Omega_C",
+          "blueprint": "/ArkOmega/Classes/Base/Beaver_Character_BP_Omega.Beaver_Character_BP_Omega",
+          "serverVerified": false
+        },
+        {
+          "className": "Bigfoot_Character_BP_Omega_C",
+          "blueprint": "/ArkOmega/Classes/Base/Bigfoot_Character_BP_Omega.Bigfoot_Character_BP_Omega",
+          "serverVerified": false
+        },
+        {
+          "className": "Bison_Character_BP_Omega_C",
+          "blueprint": "/ArkOmega/Classes/Base/Bison_Character_BP_Omega.Bison_Character_BP_Omega",
+          "serverVerified": false
+        }
+      ]
     },
     {
       "id": 932714,
