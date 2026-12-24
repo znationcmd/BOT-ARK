@@ -30,7 +30,14 @@
         "vanilla_dinos",
         "ark_omega"
       ],
-      "battlePassTheme": "ark_omega"
+      "battlePassTheme": "ark_omega",
+      "creatureModId": 988797,
+      "starter": {
+        "oncePerPlayerPerMap": true,
+        "creatureSource": "verified_server_catalog",
+        "status": "awaiting_verified_creatures",
+        "allowUnverified": false
+      }
     },
     {
       "id": "dragontopia",
@@ -55,7 +62,13 @@
         "vanilla_dinos",
         "dragontopia_modded_dinos"
       ],
-      "battlePassTheme": "dragontopia"
+      "battlePassTheme": "dragontopia",
+      "starter": {
+        "oncePerPlayerPerMap": true,
+        "creatureSource": "verified_server_catalog",
+        "status": "awaiting_verified_creatures",
+        "allowUnverified": false
+      }
     },
     {
       "id": "ragnarok",
@@ -71,7 +84,14 @@
         "vanilla_dinos",
         "primal_chaos"
       ],
-      "battlePassTheme": "primal_chaos"
+      "battlePassTheme": "primal_chaos",
+      "creatureModId": 932714,
+      "starter": {
+        "oncePerPlayerPerMap": true,
+        "creatureSource": "verified_server_catalog",
+        "status": "awaiting_verified_creatures",
+        "allowUnverified": false
+      }
     }
   ],
   "products": [
