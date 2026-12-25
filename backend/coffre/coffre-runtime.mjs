@@ -481,6 +481,13 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
       await seedTarget(actor,user,loc);
       return result({ok:true,admin,playerName:user.name,coins:user.coins,map:loc.complete&&loc.matches.length===1?loc.matches[0].id:null,locationStatus:loc.complete?(loc.matches.length===1?'online':loc.matches.length?'ambiguous':'offline'):'unconfirmed',...await list(user.player)});
     }
+    if(route==='starter-pilot'){
+      if(!mode())return error('Coffre en maintenance',503);
+      const loc=await cluster.findOnlinePlayer(user.player);
+      if(!loc.complete||loc.matches.length!==1||loc.matches[0].id!=='ASTRAEOS')return error('Connecte ton personnage sur Astraeos pour tester la livraison.',409);
+      const giftId=await createTest(actor,user.player);
+      return result({ok:true,giftId,map:'ASTRAEOS',testOnly:true,message:'Test de livraison : 10 pierres. Aucun starter consommé.'});
+    }
     if(route==='test'){
       if(!admin)return error('Permission fondateur requise',403);
       return result({ok:true,giftId:await createTest(actor,user.player)});
