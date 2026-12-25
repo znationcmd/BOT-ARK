@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "enabled": false,
+  "accountLink": {
+    "preserveExisting": true,
+    "codeLength": 6
+  },
+  "maps": {
+    "source": "configured_cluster",
+    "includeFuture": true
+  },
+  "redemption": {
+    "channels": [
+      "website",
+      "discord",
+      "game"
+    ],
+    "destination": "unique_online_player_map",
+    "manualMapSelection": false,
+    "uniqueKey": [
+      "linkedPlayerId",
+      "giftId"
+    ],
+    "offline": "retain",
+    "incompatible": "retain",
+    "ambiguousMap": "retain",
+    "deliveryConfirmationRequired": true,
+    "unknownDelivery": "manual_reconciliation",
+    "atomicReservationRequired": true
+  },
+  "administration": {
+    "individualGifts": true,
+    "globalGifts": true
+  },
+  "currency": "existing",
+  "status": "policy_only_pending_backend_and_delivery_integration"
+}
