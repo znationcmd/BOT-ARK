@@ -149,6 +149,12 @@ Bun.serve({
   port: Number(Bun.env.PORT || 8080),
   async fetch(request) {
     const coffrePath=new URL(request.url).pathname;
+    if(coffrePath==="/starter"||coffrePath==="/starter/"){
+      if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405});
+      if(!portalUser(request))return Response.redirect(PUBLIC_PORTAL_ORIGIN+"/mon-compte",302);
+      const html=`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Starter gratuit · CMD EXTINCTION ARK</title><style>body{margin:0;background:#10121c;color:#f5f5ff;font:16px system-ui}main{max-width:780px;margin:40px auto;padding:24px}h1{color:#e5b7ff}.card{background:#1b2030;border:1px solid #434765;border-radius:18px;padding:20px;margin:16px 0}a{color:#c6a9ff}button{background:#6947b8;color:white;border:0;border-radius:9px;padding:12px 18px;font-weight:bold}button:disabled{opacity:.55}small{color:#bbc1d1}</style></head><body><main><p><a href="/mon-compte">← Mon compte</a></p><h1>🎁 STARTER GRATUIT</h1><p>Un seul kit de bienvenue sur une carte au choix. Le kit ne doit pas être redonné après changement de carte.</p><div class="card"><h2>🦖 Astraeos · ARK Omega</h2><p>Starter Omega : contenu et livraison à valider.</p><button disabled>Récupération en préparation</button></div><div class="card"><h2>🔥 Ragnarok · Primal Chaos</h2><p>Starter Primal Chaos : contenu et livraison à valider.</p><button disabled>Récupération en préparation</button></div><div class="card"><h2>🐉 Dragontopia</h2><p>Starter Shiny / Runic : contenu et livraison à valider.</p><button disabled>Récupération en préparation</button></div><small>La récupération reste désactivée tant que l'unicité sur le cluster et la livraison en jeu ne sont pas garanties.</small><p><a href="/coffre">Ouvrir le coffre de récompenses existant</a></p></main></body></html>`;
+      return new Response(request.method==="HEAD"?null:html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+    }
     if(coffrePath==="/coffre"||coffrePath==="/coffre/"){
       if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405});
       if(!portalUser(request))return Response.redirect(PUBLIC_PORTAL_ORIGIN+"/mon-compte",302);
