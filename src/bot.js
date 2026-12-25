@@ -4,6 +4,7 @@ const {t}=require('../public/locales');
 const {fail}=require('./errors');
 const discordTools=require('./discord-tools');
 const modules=require('./modules');
+const coffre=require('./coffre-discord');
 let client=null,applicationId='',lastError=null,connecting=false;
 const langFrom=locale=>({fr:'fr',de:'de',it:'it',ru:'ru','es-ES':'es','es-419':'es'}[locale]||'en');
 const commandLocales={fr:'fr','en-US':'en','en-GB':'en',de:'de','es-ES':'es',it:'it',ru:'ru'};
@@ -21,7 +22,7 @@ function commands(){const b=name=>new SlashCommandBuilder().setName(name).setDMP
  desc(b('profil'),'players').addStringOption(o=>desc(o.setName('identifiant').setRequired(true).setMaxLength(100),'gameId')).addStringOption(o=>desc(o.setName('plateforme').setRequired(true),'platform').addChoices({name:'PC',value:'PC'},{name:'Xbox',value:'Xbox'},{name:'PlayStation',value:'PlayStation'})),
  desc(b('ticket'),'newTicket').addStringOption(o=>desc(o.setName('sujet').setRequired(true).setMaxLength(150),'subject')),
  desc(b('fermer'),'close').addIntegerOption(o=>desc(o.setName('id').setRequired(true),'tickets'))
- ].concat(discordTools.commands(),modules.commands()).map(c=>c.toJSON())}
+ ].concat(discordTools.commands(),modules.commands(),coffre.commands()).map(c=>c.toJSON())}
 function status(){return {ready:Boolean(client?.isReady()),applicationId,username:client?.user?.username||null,guilds:client?.guilds.cache.size||0,error:lastError,connecting,inviteUrl:applicationId?`https://discord.com/oauth2/authorize?client_id=${applicationId}&permissions=268454928&integration_type=0&scope=bot+applications.commands`:null}}
 const discordChannelTypes={text:ChannelType.GuildText,voice:ChannelType.GuildVoice,category:ChannelType.GuildCategory,announcement:ChannelType.GuildAnnouncement,forum:ChannelType.GuildForum};
 const channelTypeLabel=t=>Object.entries(discordChannelTypes).find(([,v])=>v===t)?.[0]||String(t);
@@ -149,7 +150,7 @@ async function createTicketChannel(ticket){if(!client?.isReady())return ticket;r
 async function closeTicketChannel(ticket){if(!client?.isReady()||!ticket.channel_id)return;const channel=await client.channels.fetch(ticket.channel_id);if(!channel)return;await channel.permissionOverwrites.edit(ticket.user_id,{SendMessages:false});await channel.setName('closed-'+ticket.id);}
 async function mirrorMessage(ticket,name,body){if(!client?.isReady()||!ticket.channel_id)return;const channel=await client.channels.fetch(ticket.channel_id);await channel.send({content:`**${name.slice(0,100)}**\n${body}`.slice(0,2000),allowedMentions:{parse:[]}})}
 async function deliverRole(claim){if(claim.reward.kind!=='role'||!client?.isReady())return false;const guild=await client.guilds.fetch(claim.guild_id);const role=await guild.roles.fetch(claim.reward.role_id);if(!role||role.managed||role.id===guild.id)fail('discordError');const member=await guild.members.fetch(claim.user_id);await member.roles.add(role);await s.deliverReward(claim.guild_id,'BOT ARK',claim.id);return true}
-async function onInteraction(i){if(!i.isChatInputCommand()||!i.guildId)return;await i.deferReply({flags:MessageFlags.Ephemeral});const g=i.guildId,user=i.user.id;await s.guild(g,i.guild.name);await s.member(g,user,i.user.username);const config=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',[g])).config;const lang=config.language||langFrom(i.locale);const tr=key=>t(lang,key);const base=String(process.env.PUBLIC_BASE_URL||'').replace(/\/$/,'');let content='';
+async function onInteraction(i){if(await coffre.onInteraction(i))return;if(!i.isChatInputCommand()||!i.guildId)return;await i.deferReply({flags:MessageFlags.Ephemeral});const g=i.guildId,user=i.user.id;await s.guild(g,i.guild.name);await s.member(g,user,i.user.username);const config=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',[g])).config;const lang=config.language||langFrom(i.locale);const tr=key=>t(lang,key);const base=String(process.env.PUBLIC_BASE_URL||'').replace(/\/$/,'');let content='';
  try{
  if(await modules.handle(i,client))return;
  switch(i.commandName){
@@ -189,7 +190,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  const ready=new Promise((resolve,reject)=>{readyTimeout=setTimeout(()=>reject(Error('timeout')),20000);candidate.once('clientReady',()=>{clearTimeout(readyTimeout);resolve()});});
  ready.catch(()=>{});await candidate.login(token);await ready;
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
- try{await rest.put(Routes.applicationCommands(id),{body:commands()})}catch(e){lastError='discordCommands';console.error('BOT ARK · commandes Discord :',e.code||e.message||e.name)}
+ try{const route=Routes.applicationCommands(id),defs=commands(),existing=await rest.get(route),known=new Set(defs.map(x=>(x.type||1)+':'+x.name));const preserved=existing.filter(x=>!known.has((x.type||1)+':'+x.name)).map(x=>Object.fromEntries(Object.entries(x).filter(([k])=>['type','name','name_localizations','description','description_localizations','options','default_member_permissions','dm_permission','nsfw','integration_types','contexts'].includes(k))));await rest.put(route,{body:[...defs,...preserved]})}catch(e){lastError='discordCommands';console.error('BOT ARK · commandes Discord :',e.code||e.message||e.name)}
  for(const g of client.guilds.cache.values())await s.guild(g.id,g.name);
  if(credentials)await db.query("INSERT INTO ark_system(key,value) VALUES('discord',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[vault.encrypt(JSON.stringify({token,clientId:id}))]);
  return status();
