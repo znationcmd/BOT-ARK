@@ -1,19 +1,34 @@
 {
-  "version": 1,
-  "enabled": false,
+  "version": 2,
+  "enabled": true,
   "accountLink": {
     "preserveExisting": true,
     "codeLength": 6
   },
   "maps": {
     "source": "configured_cluster",
-    "includeFuture": true
+    "includeFuture": true,
+    "confirmedConfiguration": [
+      {
+        "id": "ASTRAEOS",
+        "creatureMod": "ARK Omega",
+        "modId": 988797
+      },
+      {
+        "id": "RAGNAROK",
+        "creatureMod": "Primal Chaos",
+        "modId": 932714
+      },
+      {
+        "id": "DRAGONTOPIA",
+        "creatureMod": "classic"
+      }
+    ]
   },
   "redemption": {
     "channels": [
       "website",
-      "discord",
-      "game"
+      "discord"
     ],
     "destination": "unique_online_player_map",
     "manualMapSelection": false,
@@ -26,12 +41,47 @@
     "ambiguousMap": "retain",
     "deliveryConfirmationRequired": true,
     "unknownDelivery": "manual_reconciliation",
-    "atomicReservationRequired": true
+    "atomicReservationRequired": true,
+    "gameDelivery": "shop_and_auctions_native_mailbox",
+    "gameClaimRequiresSameMap": true,
+    "serverResponseIsNotReceipt": true,
+    "gameOnlyGiftSelection": "not_supported_by_existing_verified_mod"
   },
   "administration": {
     "individualGifts": true,
-    "globalGifts": true
+    "globalGifts": true,
+    "schedule": true,
+    "expiry": true,
+    "founderOnly": true
   },
   "currency": "existing",
-  "status": "policy_only_pending_backend_and_delivery_integration"
+  "status": "pilot_railway_deployed_pending_real_inventory_receipt",
+  "rewards": {
+    "enabled": [
+      "stone"
+    ],
+    "pending": [
+      "coins",
+      "resources",
+      "elements",
+      "weapons",
+      "armor",
+      "equipment",
+      "structures",
+      "consumables",
+      "cryopods",
+      "breeding_pairs",
+      "starter",
+      "battle_pass",
+      "quests"
+    ],
+    "unverifiedCreatureClasses": "blocked"
+  },
+  "integration": {
+    "runtime": "backend/coffre/coffre-runtime.mjs",
+    "storage": "SQLite /data",
+    "production": "pilot",
+    "rollback": "CMD_COFFRE_MODE=paused; retain claim guard",
+    "test": "10 stones on ASTRAEOS; real player receipt required"
+  }
 }
