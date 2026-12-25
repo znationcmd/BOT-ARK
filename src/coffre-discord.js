@@ -25,8 +25,9 @@ async function show(i,history=false){
  const d=await api('list',i.user.id);
  const lines=['🎁 COFFRE EXTINCTION','Carte : '+(d.map||'non confirmée')+' · Pièces : '+(d.coins??'—')];
  const rows=[],items=history?d.history:d.available;
- for(const g of items.slice(0,5)){lines.push('',g.title,fmt(g));if(history){lines.push(g.map+' — '+(status[g.status]||g.status));if(g.canConfirm)rows.push(button('Confirmer réception','confirm',g.id,ButtonStyle.Success))}else{lines.push('ID : '+g.id);rows.push(button('Récupérer : '+g.title.slice(0,45),'redeem',g.id));}}
+ for(const g of items.slice(0,5)){lines.push('',g.title,fmt(g));if(history){lines.push(g.map+' — '+(status[g.status]||g.status));if(g.canConfirm)rows.push(button('Confirmer réception','confirm',g.id,ButtonStyle.Success))}else{if(g.map)lines.push('Carte compatible : '+g.map);lines.push('ID : '+g.id);rows.push(button('Récupérer : '+g.title.slice(0,45),'redeem',g.id));}}
  if(!items.length)lines.push(history?'Aucune récupération.':'Aucun cadeau disponible.');
+ if(!history&&d.seasonPending?.length)lines.push('Season Pass : '+d.seasonPending.length+' récompense(s) en attente de configuration.');
  lines.push('Site : https://cmd-ark-portail-production.up.railway.app/coffre');
  return i.editReply({content:clip(lines.join('\n')),components:rows.slice(0,5),allowedMentions:{parse:[]}});
 }
