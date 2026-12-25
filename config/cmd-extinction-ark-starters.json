@@ -6,14 +6,17 @@
     "automaticDeliveryEnabled": false,
     "requireVerifiedBlueprints": true,
     "cryopodSystem": "Super Cryo Storage",
-    "noReplacementOnLoss": true
+    "noReplacementOnLoss": true,
+    "serverTopology": "three_independent_servers_no_cluster",
+    "eligibility": "once_per_player_per_map",
+    "noCrossServerTransfer": true
   },
   "starters": [
     {
       "map": "ragnarok",
       "mod": "Primal Chaos",
       "name": "PACK DE DÉMARRAGE – CMD EXTINCTION",
-      "claimPolicy": "on_arrival_per_primal_map_pending_confirmation",
+      "claimPolicy": "once_per_player_per_map",
       "items": [
         {
           "name": "Armure complète Toxic Primal Chaos",
@@ -106,9 +109,10 @@
           "verifyBlueprint": true
         }
       ],
-      "delivery": "map_player_connected",
+      "delivery": "connected_character_on_selected_map_only",
       "bank": "map",
-      "replacement": false
+      "replacement": false,
+      "independentCharacter": true
     },
     {
       "map": "astraeos",
@@ -117,7 +121,10 @@
       "creatureTier": "Tier 1",
       "items": [],
       "creatures": [],
-      "status": "contents_and_blueprints_to_verify"
+      "status": "contents_and_blueprints_to_verify",
+      "claimPolicy": "once_per_player_per_map",
+      "delivery": "connected_character_on_selected_map_only",
+      "independentCharacter": true
     },
     {
       "map": "dragontopia",
@@ -125,7 +132,10 @@
       "creatureTier": "Mythique",
       "items": [],
       "creatures": [],
-      "status": "contents_and_blueprints_to_verify"
+      "status": "contents_and_blueprints_to_verify",
+      "claimPolicy": "once_per_player_per_map",
+      "delivery": "connected_character_on_selected_map_only",
+      "independentCharacter": true
     }
   ]
 }
