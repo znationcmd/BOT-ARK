@@ -2399,8 +2399,8 @@ async function handle(req, env) {
     // rewards and the start coins. Only within 15 min and only if nothing but game bookings touched it (no Discord,
     // refund, ...). Every other account keeps the database balance (the database wins).
     const cl = Math.max(0, round2(num(cloud)));
-    const fr = await env.DB.prepare("SELECT coins FROM accounts a WHERE player=? AND fresh>? AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.player=a.player AND l.source<>'game')")
-      .bind(player, t - 900).first();
+    const fr = await env.DB.prepare("SELECT coins FROM accounts a WHERE player=? AND ((fresh>? AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.player=a.player AND l.source<>'game')) OR (coins=0 AND ? > 0 AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.player=a.player)))")
+      .bind(player, t - 900, cl).first();
     const st = [env.DB.prepare(`INSERT INTO accounts(player,name,coins,updated) VALUES(?,?,?,?) ON CONFLICT(player) DO UPDATE SET name=excluded.name${fr ? ", coins=excluded.coins" : ""}, fresh=0`)
       .bind(player, clean(name), cl, t)];
     if (fr && Math.abs(cl - num(fr.coins)) > 0.0001) st.push(env.DB.prepare("INSERT INTO ledger(player,delta,balance,reason,source,created) VALUES(?,?,?,?,'game',?)")
