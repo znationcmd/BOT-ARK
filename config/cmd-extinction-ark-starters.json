@@ -15,28 +15,28 @@
     {
       "map": "ragnarok",
       "mod": "Primal Chaos",
-      "name": "PACK DE DÉMARRAGE – CMD EXTINCTION",
+      "name": "STARTER PRIMAL CHAOS",
       "claimPolicy": "once_per_player_per_map",
       "items": [
         {
-          "name": "Armure complète Toxic Primal Chaos",
+          "name": "Armure complète en tissu (5 pièces) Toxic",
           "quantity": 1,
           "set": true
         },
         {
-          "name": "Pioche Toxic Primal Chaos",
+          "name": "Pioche Toxic",
           "quantity": 1
         },
         {
-          "name": "Hache Toxic Primal Chaos",
+          "name": "Hache Toxic",
           "quantity": 1
         },
         {
-          "name": "Faucille Toxic Primal Chaos",
+          "name": "Faucille Toxic",
           "quantity": 1
         },
         {
-          "name": "Lance Toxic Primal Chaos",
+          "name": "Lance Toxic",
           "quantity": 1
         },
         {
@@ -44,16 +44,15 @@
           "quantity": 1
         },
         {
-          "name": "Munitions tranquillisantes pour fusil à canon long",
-          "quantity": 50,
-          "verifyItemType": true
+          "name": "Munitions tranquillisantes pour fusil",
+          "quantity": 50
         },
         {
           "name": "Harpon",
           "quantity": 1
         },
         {
-          "name": "Filets",
+          "name": "Filets de capture",
           "quantity": 10
         },
         {
@@ -61,7 +60,163 @@
           "quantity": 1
         },
         {
-          "name": "Cryos SCS",
+          "name": "Cryopods SCS",
+          "quantity": 30
+        },
+        {
+          "name": "Terminal SCS",
+          "quantity": 1
+        },
+        {
+          "name": "Croquettes Primal Chaos Toxic",
+          "quantity": 10
+        },
+        {
+          "name": "Viandes cuites",
+          "quantity": 50
+        }
+      ],
+      "creatures": [
+        {
+          "name": "Argentavis Toxic",
+          "level": 150,
+          "category": "Toxic",
+          "flight": true,
+          "verifyBlueprint": true
+        }
+      ],
+      "delivery": "connected_character_on_selected_map_only",
+      "independentCharacter": true,
+      "replacement": false,
+      "status": "awaiting_verified_blueprints_and_delivery"
+    },
+    {
+      "map": "astraeos",
+      "mod": "ARK Omega",
+      "name": "STARTER OMEGA TIER 1",
+      "claimPolicy": "once_per_player_per_map",
+      "items": [
+        {
+          "name": "Armure complète en tissu (5 pièces) Basic",
+          "quantity": 1,
+          "set": true
+        },
+        {
+          "name": "Pioche Basic",
+          "quantity": 1
+        },
+        {
+          "name": "Hache Basic",
+          "quantity": 1
+        },
+        {
+          "name": "Faucille Basic",
+          "quantity": 1
+        },
+        {
+          "name": "Lance Basic",
+          "quantity": 1
+        },
+        {
+          "name": "Fusil à canon long",
+          "quantity": 1
+        },
+        {
+          "name": "Munitions tranquillisantes pour fusil",
+          "quantity": 50
+        },
+        {
+          "name": "Harpon",
+          "quantity": 1
+        },
+        {
+          "name": "Filets de capture",
+          "quantity": 10
+        },
+        {
+          "name": "Pistolet Cryo SCS",
+          "quantity": 1
+        },
+        {
+          "name": "Cryopods SCS",
+          "quantity": 30
+        },
+        {
+          "name": "Terminal SCS",
+          "quantity": 1
+        },
+        {
+          "name": "Croquettes Omega Tier 1 Basic",
+          "quantity": 10
+        },
+        {
+          "name": "Viandes cuites",
+          "quantity": 50
+        }
+      ],
+      "creatures": [
+        {
+          "name": "Argentavis Basic",
+          "level": 150,
+          "category": "Omega Basic — Tier 1",
+          "flight": true,
+          "verifyBlueprint": true
+        }
+      ],
+      "delivery": "connected_character_on_selected_map_only",
+      "independentCharacter": true,
+      "replacement": false,
+      "status": "awaiting_verified_blueprints_and_delivery"
+    },
+    {
+      "map": "dragontopia",
+      "mod": "Dragontopia",
+      "name": "STARTER DRAGONTOPIA",
+      "claimPolicy": "once_per_player_per_map",
+      "items": [
+        {
+          "name": "Armure complète en tissu (5 pièces)",
+          "quantity": 1,
+          "set": true
+        },
+        {
+          "name": "Pioche",
+          "quantity": 1
+        },
+        {
+          "name": "Hache",
+          "quantity": 1
+        },
+        {
+          "name": "Faucille",
+          "quantity": 1
+        },
+        {
+          "name": "Lance",
+          "quantity": 1
+        },
+        {
+          "name": "Fusil à canon long",
+          "quantity": 1
+        },
+        {
+          "name": "Munitions tranquillisantes pour fusil",
+          "quantity": 50
+        },
+        {
+          "name": "Harpon",
+          "quantity": 1
+        },
+        {
+          "name": "Filets de capture",
+          "quantity": 10
+        },
+        {
+          "name": "Pistolet Cryo SCS",
+          "quantity": 1
+        },
+        {
+          "name": "Cryopods SCS",
           "quantity": 30
         },
         {
@@ -70,17 +225,14 @@
         },
         {
           "name": "Télécommande Shiny",
-          "quantity": 1,
-          "requiresMod": "Shiny",
-          "conditional": true
+          "quantity": 1
         },
         {
-          "name": "Croquettes Primal Chaos",
-          "quantity": 10,
-          "verifyBlueprint": true
+          "name": "Croquettes adaptées à Dragontopia",
+          "quantity": 10
         },
         {
-          "name": "Viande cuite",
+          "name": "Viandes cuites",
           "quantity": 50
         }
       ],
@@ -88,54 +240,15 @@
         {
           "name": "Griffon",
           "level": 450,
+          "category": "Mythique",
           "flight": true,
-          "mod": "Primal Chaos",
-          "verifyBlueprint": true
-        },
-        {
-          "name": "Argentavis Toxic",
-          "level": 150,
-          "flight": true,
-          "mod": "Primal Chaos",
-          "verifyBlueprint": true
-        },
-        {
-          "name": "Argentavis Basic",
-          "level": 150,
-          "flight": true,
-          "mod": "Descended",
-          "conditional": true,
-          "verifyModInstallation": true,
           "verifyBlueprint": true
         }
       ],
       "delivery": "connected_character_on_selected_map_only",
-      "bank": "map",
+      "independentCharacter": true,
       "replacement": false,
-      "independentCharacter": true
-    },
-    {
-      "map": "astraeos",
-      "mod": "ARK Omega",
-      "name": "Starter Omega Tier 1",
-      "creatureTier": "Tier 1",
-      "items": [],
-      "creatures": [],
-      "status": "contents_and_blueprints_to_verify",
-      "claimPolicy": "once_per_player_per_map",
-      "delivery": "connected_character_on_selected_map_only",
-      "independentCharacter": true
-    },
-    {
-      "map": "dragontopia",
-      "name": "Starter Mythique",
-      "creatureTier": "Mythique",
-      "items": [],
-      "creatures": [],
-      "status": "contents_and_blueprints_to_verify",
-      "claimPolicy": "once_per_player_per_map",
-      "delivery": "connected_character_on_selected_map_only",
-      "independentCharacter": true
+      "status": "awaiting_verified_blueprints_and_delivery"
     }
   ]
 }
