@@ -154,7 +154,7 @@ export function clusterAdapter(env=process.env,call=rconRequest){
 async function safetyBackup(dir){
   if(!dir)return;
   const folder=join(dir,'coffre-backups');mkdirSync(folder,{recursive:true,mode:0o700});
-  const dst=join(folder,'pre-coffre-mod-passes-v3.sqlite');if(existsSync(dst))return;
+  const dst=join(folder,'pre-coffre-advent-recovery-v4.sqlite');if(existsSync(dst))return;
   const tmp=dst+'.tmp';if(existsSync(tmp))unlinkSync(tmp);
   const source=new DatabaseSync(join(dir,'shop.sqlite'),{readOnly:true});
   try{await backup(source,tmp);chmodSync(tmp,0o600);const check=new DatabaseSync(tmp,{readOnly:true});try{if(check.prepare('PRAGMA quick_check').get().quick_check!=='ok')throw Error('backup integrity');}finally{check.close()}renameSync(tmp,dst);}
@@ -179,6 +179,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_program_awards(year INTEGER NOT NULL,player TEXT NOT NULL,program TEXT NOT NULL,award_key TEXT NOT NULL,gift TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(year,player,program,award_key))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_map_xp(year INTEGER NOT NULL,player TEXT NOT NULL,map TEXT NOT NULL,source TEXT NOT NULL,xp INTEGER NOT NULL,created INTEGER NOT NULL,actor TEXT NOT NULL,PRIMARY KEY(year,player,map,source))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_season_imports(id TEXT PRIMARY KEY,guild TEXT NOT NULL,reward_id INTEGER NOT NULL,claim_id INTEGER NOT NULL,discord_id TEXT NOT NULL,player TEXT NOT NULL,title TEXT NOT NULL,gift TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL,UNIQUE(guild,reward_id,player),UNIQUE(guild,claim_id))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_advent_recovery(id TEXT PRIMARY KEY,year INTEGER NOT NULL,player TEXT NOT NULL,discord_id TEXT NOT NULL,created INTEGER NOT NULL,new_gifts INTEGER NOT NULL DEFAULT 0)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_season_catalog(guild TEXT NOT NULL,reward_id INTEGER NOT NULL,rewards TEXT NOT NULL,actor TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(guild,reward_id))`)
   ]);
   // Process crash after reservation is never silently retried.
@@ -188,6 +189,47 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     const r=await db.prepare(`SELECT d.player,COALESCE(a.name,d.name) AS name,a.coins, CASE WHEN v.discord_id IS NOT NULL THEN 'portal_code' ELSE 'shop_code' END AS source FROM discord_links d LEFT JOIN cmd_portal_verified_links v ON v.discord_id=d.discord_id AND v.player=d.player LEFT JOIN accounts a ON a.player=d.player WHERE d.discord_id=? AND (v.discord_id IS NOT NULL OR (length(trim(d.dname))>0 AND a.player IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM discord_links x WHERE lower(x.player)=lower(d.player) AND x.discord_id<>d.discord_id) AND NOT EXISTS(SELECT 1 FROM cmd_portal_verified_links x WHERE (x.discord_id=d.discord_id AND x.player<>d.player) OR (lower(x.player)=lower(d.player) AND x.discord_id<>d.discord_id))`).bind(discordId).first();
     return r&&EOS.test(r.player)?r:null;
   };
+  // Operator-authorized legacy Advent recovery. Exact, verified identity only.
+  // Never clear a reservation, replace an existing gift or replay a mailbox response.
+  async function recoverAdvent(logPending=false){
+    if(!mode()||!env.CMD_COFFRE_ADVENT_RECOVERY)return null;
+    let job;try{job=JSON.parse(env.CMD_COFFRE_ADVENT_RECOVERY)}catch{return null}
+    if(!job||!GIFT.test(String(job.id||''))||!Number.isInteger(job.year)||!['discord-id','discord-name','game-name'].includes(job.kind)||typeof job.target!=='string'||!job.target.trim()||job.target.length>100)return null;
+    const prior=await db.prepare("SELECT new_gifts FROM cmd_coffre_advent_recovery WHERE id=?").bind(job.id).first();
+    if(prior)return prior;
+    const t=clock(),d=parisDate(t);
+    if(job.year<2020||job.year>d.year||(job.year===d.year&&(d.month<12||d.day<24)))return null;
+    const value=job.target.trim().toLowerCase();
+    let rows;
+    if(job.kind==='discord-id'){
+      if(!DISCORD.test(value))return null;
+      rows=(await db.prepare("SELECT discord_id FROM discord_links WHERE discord_id=?").bind(value).all()).results;
+    }else if(job.kind==='discord-name'){
+      rows=(await db.prepare("SELECT discord_id FROM discord_links WHERE lower(trim(dname))=?").bind(value).all()).results;
+    }else{
+      rows=(await db.prepare("SELECT DISTINCT d.discord_id FROM discord_links d LEFT JOIN accounts a ON a.player=d.player LEFT JOIN cmd_portal_verified_links v ON v.discord_id=d.discord_id AND v.player=d.player WHERE lower(trim(a.name))=? OR lower(trim(d.name))=? OR lower(trim(v.name))=?").bind(value,value,value).all()).results;
+    }
+    // Even an ambiguous unverified record prevents an automatic assignment.
+    if(rows.length!==1){if(logPending)console.log('CMD COFFRE Advent recovery pending: '+(rows.length===0?'target not linked':'ambiguous target'));return null}
+    const actor=rows[0].discord_id,user=await link(actor);
+    if(!user){if(logPending)console.log('CMD COFFRE Advent recovery pending: character link not verified');return null}
+    const st=[db.prepare("INSERT OR IGNORE INTO cmd_coffre_advent_recovery(id,year,player,discord_id,created) VALUES(?,?,?,?,?)").bind(job.id,job.year,user.player,actor,t)];
+    for(const [i,[name,reward]] of ADVENT.entries()){
+      const day=i+1,key=String(day),id=giftKey(job.year,user.player,'advent',key),rs=validRewards([reward]);
+      if(!rs)throw Error('Advent recovery reward invalid');
+      // The job gate also prevents repeated execution if the name is later reassigned.
+      st.push(db.prepare("INSERT OR IGNORE INTO cmd_coffre_program_awards(year,player,program,award_key,gift,created) SELECT ?,?,'advent',?,?,? WHERE EXISTS(SELECT 1 FROM cmd_coffre_advent_recovery WHERE id=? AND player=? AND discord_id=?)").bind(job.year,user.player,key,id,t,job.id,user.player,actor));
+      st.push(db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) SELECT ?,?,?,'one',?,'',?,0,?,'legacy-advent-recovery' WHERE EXISTS(SELECT 1 FROM cmd_coffre_advent_recovery WHERE id=? AND player=? AND discord_id=?) AND EXISTS(SELECT 1 FROM cmd_coffre_program_awards WHERE year=? AND player=? AND program='advent' AND award_key=? AND gift=?)").bind(id,'Avent '+job.year+' - '+day+' décembre : '+name,JSON.stringify(rs),user.player,t,t,job.id,user.player,actor,job.year,user.player,key,id));
+    }
+    // No mailbox entries are created here. The ordinary redeem and verify pipeline remains mandatory.
+    const writes=await db.batch(st);
+    if(writes[0].meta.changes!==1)return null;
+    const added=writes.filter((_,i)=>i>0&&i%2===0).reduce((n,r)=>n+r.meta.changes,0);
+    await db.prepare("UPDATE cmd_coffre_advent_recovery SET new_gifts=? WHERE id=? AND player=?").bind(added,job.id,user.player).run();
+    const counts=(await db.prepare("SELECT COUNT(*) AS total,SUM(c.id IS NULL) AS available,SUM(c.status='delivered') AS delivered,SUM(c.id IS NOT NULL AND c.status<>'delivered') AS pending FROM cmd_coffre_program_awards a JOIN cmd_coffre_gifts g ON g.id=a.gift LEFT JOIN cmd_coffre_claims c ON c.gift=g.id AND c.player=a.player WHERE a.year=? AND a.player=? AND a.program='advent'").bind(job.year,user.player).first());
+    console.log('CMD COFFRE Advent recovery committed: new='+added+' total='+counts.total+' available='+Number(counts.available||0)+' delivered='+Number(counts.delivered||0)+' pending='+Number(counts.pending||0));
+    return {new_gifts:added};
+  }
   const decode=g=>({...g,rewards:JSON.parse(g.rewards)});
   const store={
     async getEligibleGift(player,gift){
@@ -334,6 +376,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     return Boolean(id);
   }
   async function seedTest(){
+    await recoverAdvent(true);
     if(!mode()||env.CMD_COFFRE_TEST!=='1')return;
     if(pilotTarget){
       if(!EOS.test(pilotTarget))return;
@@ -392,6 +435,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
       if(route==='list')console.log('CMD COFFRE link check: '+(native?'native link needs verification or has conflict':'no native link for authenticated Discord'));
       return error(native?'Liaison ARK présente mais non confirmée ou conflictuelle. Vérifie ton personnage dans Mes comptes liés.':'Discord connecté. Aucun personnage ARK lié à ce compte. Dans Mes comptes liés, valide le code à six caractères du jeu.',409);
     }
+    if(route==='programs'||route==='list')await recoverAdvent();
     if(route==='programs')return result(await programState(user.player));
     if(route==='program-claim')return grantProgram(actor,user,b);
     if(route==='season-import')return seasonImport(actor,user,b);

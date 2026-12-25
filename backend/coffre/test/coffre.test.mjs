@@ -154,3 +154,49 @@ test('live Advent, independent map passes, Season Pass imports and delivery isol
  assert.equal(await db.prepare('SELECT coins FROM accounts WHERE player=?').bind(player).first('coins'),50);
  }finally{db.close()}
 });
+test('operator-authorized legacy Advent recovery: exact verified target, 24 gifts once, preserve existing claims',async()=>{
+ const db=new SQLiteD1(':memory:'),key='k'.repeat(40),player='1'.repeat(32),other='2'.repeat(32),discordId='623456789012345678',otherId='723456789012345678';
+ const now=Date.parse('2026-12-25T10:00:00Z')/1000;
+ let map='ASTRAEOS';
+ const cluster={maps:['ASTRAEOS','RAGNAROK','DRAGONTOPIA'].map(id=>({id,name:id})),findOnlinePlayer:async()=>({complete:true,matches:map?[{id:map}]:[]}),mapFromServer:s=>s};
+ const env={PORTAL_KEY:key,CMD_COFFRE_MODE:'enabled'};
+ try{
+ const w=(await import('../worker.mjs?advent-recovery-test')).default;
+ await w.fetch(new Request('http://localhost/ping',{headers:{'X-Shop-Key':key}}),{DB:db,SHOP_KEY:key});
+ await createPortalAccount({db,key,cluster}).init();
+ for(const [id,p,name] of [[discordId,player,'Mimi1236'],[otherId,other,'Other']]){
+  await db.prepare('INSERT INTO accounts(player,name,coins,updated) VALUES(?,?,?,?)').bind(p,name,10,1).run();
+  await db.prepare('INSERT INTO discord_links(discord_id,player,name,dname,created) VALUES(?,?,?,?,?)').bind(id,p,name,name,1).run();
+  await db.prepare('INSERT INTO cmd_portal_verified_links(discord_id,player,name,verified_at) VALUES(?,?,?,?)').bind(id,p,name,1).run();
+ }
+ let coffre=await createCoffre({db,env,cluster,clock:()=>now});
+ const call=async(route,body={},actor=discordId)=>(await coffre.handle(new Request('http://localhost/api/portal/coffre/'+route,{method:'POST',headers:{Authorization:'Bearer '+key},body:JSON.stringify({discordId:actor,...body})}))).json();
+ const day1=await call('program-claim',{program:'advent',day:1});
+ assert.equal((await call('redeem',{giftId:day1.giftId})).status,'awaiting_game_claim');
+ const mail=await db.prepare("SELECT id FROM mailbox").first('id');
+ assert.match(await (await coffre.gameClaim(Buffer.from(mail+'|'+player+'|ASTRAEOS|one'))).text(),/^OK\|/);
+ const day1Claim=(await call('list')).history[0];
+ assert.equal((await call('confirm',{claimId:day1Claim.id,received:true})).status,'delivered');
+ const day2=await call('program-claim',{program:'advent',day:2});
+ assert.equal((await call('redeem',{giftId:day2.giftId})).status,'awaiting_game_claim');
+ const job={id:'advent-2026-mimi-test',kind:'game-name',target:'Mimi1236',year:2026};
+ env.CMD_COFFRE_ADVENT_RECOVERY=JSON.stringify(job);
+ await db.prepare("UPDATE accounts SET name='Mimi1236' WHERE player=?").bind(other).run();
+ coffre=await createCoffre({db,env,cluster,clock:()=>now});
+ await coffre.seedTest();
+ assert.equal(await db.prepare("SELECT count(*) n FROM cmd_coffre_gifts").first('n'),2);
+ await db.prepare("UPDATE accounts SET name='Other' WHERE player=?").bind(other).run();
+ map=null;
+ await coffre.seedTest();
+ assert.equal(await db.prepare("SELECT count(*) n FROM cmd_coffre_gifts").first('n'),24);
+ assert.equal((await call('list')).available.length,22);
+ assert.equal((await call('list')).history.length,2);
+ assert.equal((await call('list')).history.filter(x=>x.status==='delivered').length,1);
+ assert.equal((await call('programs')).advent.filter(x=>x.claimed).length,24);
+ assert.equal((await call('list',{},otherId)).available.length,0);
+ const count=await db.prepare("SELECT count(*) n FROM mailbox").first('n'); // no mail creation during recovery
+ await coffre.seedTest();await call('list');await call('program-claim',{program:'advent',day:24});
+ assert.equal(await db.prepare("SELECT count(*) n FROM cmd_coffre_gifts").first('n'),24);
+ assert.equal(await db.prepare("SELECT count(*) n FROM mailbox").first('n'),count);
+ }finally{db.close()}
+});
