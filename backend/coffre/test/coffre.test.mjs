@@ -204,7 +204,8 @@ test('SCS migration: unclaimed and entirely unsent mail, immutable delivered rec
  const db=new SQLiteD1(':memory:'),key='k'.repeat(40),player='3'.repeat(32),discordId='823456789012345678',now=Date.parse('2026-12-25T10:00:00Z')/1000;
  let map='ASTRAEOS';
  const cluster={maps:['ASTRAEOS','RAGNAROK','DRAGONTOPIA','FUTURE'].map(id=>({id,name:id})),findOnlinePlayer:async()=>({complete:true,matches:[{id:map}]}),mapFromServer:s=>s};
- const env={PORTAL_KEY:key,CMD_COFFRE_MODE:'enabled',CMD_FOUNDER_DISCORD_IDS:discordId};
+ const seasonKey='s'.repeat(40),guildId='923456789012345678';
+ const env={PORTAL_KEY:key,CMD_COFFRE_MODE:'enabled',CMD_FOUNDER_DISCORD_IDS:discordId,CMD_COFFRE_SEASON_KEY:seasonKey,CMD_SEASON_GUILD_ID:guildId};
  try{
  const w=(await import('../worker.mjs?scs-migration')).default;
  await w.fetch(new Request('http://localhost/ping',{headers:{'X-Shop-Key':key}}),{DB:db,SHOP_KEY:key});
@@ -212,7 +213,7 @@ test('SCS migration: unclaimed and entirely unsent mail, immutable delivered rec
  await db.prepare('INSERT INTO accounts(player,name,coins,updated) VALUES(?,?,?,?)').bind(player,'SCS test',50,1).run();
  await db.prepare('INSERT INTO discord_links(discord_id,player,name,dname,created) VALUES(?,?,?,?,?)').bind(discordId,player,'SCS test','Verified',1).run();
  let coffre=await createCoffre({db,env,cluster,clock:()=>now});
- const call=async(route,body={})=>(await coffre.handle(new Request('http://localhost/api/portal/coffre/'+route,{method:'POST',headers:{Authorization:'Bearer '+key},body:JSON.stringify({discordId,...body})}))).json();
+ const call=async(route,body={})=>(await coffre.handle(new Request('http://localhost/api/portal/coffre/'+route,{method:'POST',headers:{Authorization:'Bearer '+key,'X-Coffre-Season-Key':seasonKey},body:JSON.stringify({discordId,...body})}))).json();
  for(const [id,q] of [['legacy-available',3],['legacy-pending',2],['legacy-delivered',1],['legacy-uncertain',1]]){
   await db.prepare("INSERT INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,'one',?,'',?,0,?,'legacy')").bind(id,q+' Cryopods',JSON.stringify([{id:'cryopod',quantity:q,quality:0}]),player,now,now).run();
  }
@@ -233,6 +234,19 @@ test('SCS migration: unclaimed and entirely unsent mail, immutable delivered rec
  assert.equal((await call('programs')).advent[1].rewards[0].id,'scsCryo');
  assert.equal((await call('programs')).advent[21].rewards[0].quantity,10);
  assert.equal((await call('admin')).catalog.some(r=>r.id==='cryopod'),false);
+ const season={guildId,rewardId:20,claimId:30,title:'3 Cryopods'};
+ assert.equal((await call('season-import',season)).status,'in_coffre');
+ assert.equal((await call('season-import',season)).status,'in_coffre');
+ assert.equal((await call('list')).available.filter(g=>g.title==='Season Pass - 3 Cryopods SCS').length,1);
+ assert.equal((await call('list')).available.find(g=>g.title==='Season Pass - 3 Cryopods SCS').rewards[0].id,'scsCryo');
+ const configured={guildId,rewardId:21,claimId:31,title:'Personalized pack'};
+ assert.equal((await call('season-import',configured)).status,'pending_catalog');
+ assert.equal((await call('season-map',{rewardId:21,rewards:[{id:'cryopod',quantity:5}]})).ok,true);
+ assert.equal((await call('season-import',configured)).status,'in_coffre');
+ assert.equal((await call('list')).available.find(g=>g.title==='Season Pass - Personalized pack').rewards[0].id,'scsCryo');
+ const otherTrack=await createCoffre({db,env:{...env,CMD_COFFRE_TRACK_MAPS:'{"descended":"FUTURE"}',CMD_COFFRE_SCS_MAPS:'ASTRAEOS,RAGNAROK,DRAGONTOPIA,FUTURE'},cluster,clock:()=>now});
+ const track=await (await otherTrack.handle(new Request('http://localhost/api/portal/coffre/programs',{method:'POST',headers:{Authorization:'Bearer '+key},body:JSON.stringify({discordId})}))).json();
+ assert.equal(track.tracks.find(t=>t.id==='descended').tiers.find(t=>t.xp===275).rewards[0].id,'scsCryo');
  map='FUTURE';
  assert.equal((await call('redeem',{giftId:'legacy-available'})).status,'incompatible');
  for(const m of ['ASTRAEOS','RAGNAROK','DRAGONTOPIA']){
