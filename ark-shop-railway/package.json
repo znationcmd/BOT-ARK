@@ -1,0 +1,11 @@
+{
+  "name": "cmd-ark-shop-railway",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
