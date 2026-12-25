@@ -375,7 +375,7 @@
       "assignedMaps": [
         "astraeos"
       ],
-      "creatureCatalogStatus": "public_references_found_server_unverified",
+      "creatureCatalogStatus": "partial_public_references_server_unverified",
       "allowUnverifiedDelivery": false,
       "catalogSource": "https://arkcodes.com/mods/988797/ark-omega-ascended/dinos",
       "creatures": [
@@ -392,6 +392,24 @@
         {
           "className": "Bison_Character_BP_Omega_C",
           "blueprint": "/ArkOmega/Classes/Base/Bison_Character_BP_Omega.Bison_Character_BP_Omega",
+          "serverVerified": false
+        },
+        {
+          "name": "Raptor",
+          "className": "Raptor_Character_BP_Omega_C",
+          "blueprint": "/ArkOmega/Classes/Base/Raptor_Character_BP_Omega.Raptor_Character_BP_Omega",
+          "serverVerified": false
+        },
+        {
+          "name": "Allosaurus",
+          "className": "Allo_Character_BP_Omega_C",
+          "blueprint": "/ArkOmega/Classes/Base/Allo_Character_BP_Omega.Allo_Character_BP_Omega",
+          "serverVerified": false
+        },
+        {
+          "name": "Achatina",
+          "className": "Achatina_Character_BP_Omega_C",
+          "blueprint": "/ArkOmega/Classes/Base/Achatina_Character_BP_Omega.Achatina_Character_BP_Omega",
           "serverVerified": false
         }
       ]
