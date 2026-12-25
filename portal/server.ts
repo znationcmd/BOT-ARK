@@ -132,10 +132,15 @@ assets["/index.html"][1]=Buffer.from(clusterHome.replace("</head>",clusterHead+"
 assets["/index.html"][1]=Buffer.from(Buffer.from(assets["/index.html"][1],"base64").toString("utf8").replace('<div class="portal-dashboard">','<div class="portal-dashboard"><section style="padding:18px;border:1px solid #9777b5;border-radius:16px;background:#231536"><a href="/coffre" style="color:#c6ff6a;font-weight:800;font-size:1.15rem;">🎁 COFFRE EXTINCTION</a></section>')).toString("base64");
 
 assets["/index.html"][1]=Buffer.from(Buffer.from(assets["/index.html"][1],"base64").toString("utf8")
-  .replace("</head>",'<script defer src="/programs-live.js?v=20261225-map-passes"></script></head>')
-  .replace("app.js?v=20261219-pass-par-ligne","app.js?v=20261225-map-passes")
-  .replace(/data-release="[^"]+"/,'data-release="20261225-map-passes"')
+  .replace("</head>",'<script defer src="/programs-live.js?v=20261225-mod-passes"></script></head>')
+  .replace("app.js?v=20261219-pass-par-ligne","app.js?v=20261225-mod-passes")
+  .replace(/data-release="[^"]+"/,'data-release="20261225-mod-passes"')
   .replace("SAISON D’HIVER","BATTLE PASS PAR CARTE")
+  .replace("Progression et récompenses enregistrées dans le coffre de ce navigateur.","XP et récompenses propres à chaque carte, enregistrées sur le serveur. Les cadeaux sont réservés à leur carte de compatibilité.")
+  .replace("Connecte ton compte Discord pour retrouver ton profil joueur, tes quêtes et tes récompenses dans BOT-ARK.","Connecte ton Discord puis vérifie ton personnage ARK pour accéder au coffre et aux Battle Pass.")
+  .replace('href="https://bot-ark-production.up.railway.app/auth/discord-account"','href="/mon-compte"')
+  .replace("Dans ton profil BOT-ARK, indique ton identifiant Steam, ton gamertag Xbox ou ton PSN pour faire vérifier ton personnage.","Dans Mes comptes liés, utilise le code ARK à six caractères pour vérifier ton personnage.")
+  .replace("Les cadeaux de ce portail restent dans le coffre du navigateur. La livraison automatique en jeu reste à connecter.","Les récompenses du coffre sont conservées sur Railway. Récupère-les en jeu via Boutique &amp; Enchères.")
   .replace("<h3>Astraeos</h3>","<h3>Astraeos · ARK Omega</h3>")
   .replace("<h3>Ragnarok</h3>","<h3>Ragnarok · Primal Chaos</h3>")
   .replace("<h3>Dragontopia</h3>","<h3>Dragontopia · Classique</h3>")

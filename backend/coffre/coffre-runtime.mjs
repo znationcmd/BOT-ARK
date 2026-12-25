@@ -19,7 +19,32 @@ const saddle=x=>asset('CoreBlueprints/Items/Armor/Saddles','PrimalItemArmor_'+x)
 const custom=(dir,cls)=>dir+'/'+cls+'.'+cls+'_C';
 
 // Native ARK paths documented in the official ARK community wiki / ASA item spawn references; no mod creatures.
+// ASA item catalogs (mod IDs 988797 and 932714), not the legacy ASE paths.
+const omega=(name,dir,cls)=>({name,cls:custom('/ArkOmega/'+dir,cls),category:'ARK Omega',map:'ASTRAEOS'});
+const chaos=(name,dir,cls)=>({name,cls:custom('/PrimalChaos/'+dir,cls),category:'Primal Chaos',map:'RAGNAROK'});
 export const REWARDS=Object.freeze({
+  omegaBasic:omega('Essence Basic Omega','Items/Essence','PrimalItem_BasicEssence'),
+  omegaBeta:omega('Essence Beta Omega','Items/Essence','PrimalItem_BetaEssence'),
+  omegaGamma:omega('Essence Gamma Omega','Items/Essence','PrimalItem_GammaEssence'),
+  omegaDelta:omega('Essence Delta Omega','Items/Essence','PrimalItem_DeltaEssence'),
+  omegaElite:omega('Essence Elite Omega','Items/Essence','PrimalItem_EliteEssence'),
+  omegaAlpha:omega('Essence Alpha Omega','Items/Essence','PrimalItem_AlphaEssence'),
+  omegaApex:omega('Essence Apex Omega','Items/Essence','PrimalItem_ApexEssence'),
+  omegaAncient:omega('Essence Ancient Omega','Items/Essence','PrimalItem_AncientEssence'),
+  omegaEndless:omega('Essence Endless Omega','Items/Essence','PrimalItem_EndlessEssence'),
+  chaosXpSmall:chaos('Petite potion XP Chaos','3Items/XpPotions','PrimalItemConsumable_XPSmall'),
+  chaosXpMedium:chaos('Potion XP moyenne Chaos','3Items/XpPotions','PrimalItemConsumable_XPMedium'),
+  chaosStamina:chaos('Pâte d’endurance Chaos','3Items/StaminaPaste','PrimalItemConsumable_StaminaPaste'),
+  chaosForge:chaos('Forge Chaos','2Structures/Forge','PrimalItemStructure_Forge_Chaos'),
+  chaosSmithy:chaos('Atelier Chaos','2Structures/Smithy','PrimalItemStructure_AnvilBench_Chaos'),
+  chaosBed:chaos('Lit Chaos','2Structures/Bed','PrimalItemStructure_Bed_Chaos'),
+  chaosEggAnky:chaos('Œuf fécondé Ankylosaure Beta','1Dinos/1Toxic/Ankylosaurus','PrimalItemConsumable_Egg_Ankylo_Fertilized_Beta'),
+  chaosEggArgent:chaos('Œuf fécondé Argentavis Beta','1Dinos/1Toxic/Argentavis','PrimalItemConsumable_Egg_Argent_Fertilized_Beta'),
+  chaosBoots:chaos('Bottes volcaniques','5Armors/3Elemental','PrimalItemArmor_MetalBoots_Volcanic'),
+  chaosGloves:chaos('Gants volcaniques','5Armors/3Elemental','PrimalItemArmor_MetalGloves_Volcanic'),
+  chaosHelmet:chaos('Casque volcanique','5Armors/3Elemental','PrimalItemArmor_MetalHelmet_Volcanic'),
+  chaosPants:chaos('Jambières volcaniques','5Armors/3Elemental','PrimalItemArmor_MetalPants_Volcanic'),
+  chaosShirt:chaos('Plastron volcanique','5Armors/3Elemental','PrimalItemArmor_MetalShirt_Volcanic'),
   coins:{name:'Pièces Extinction',type:'coins'},
   stone:{name:'Pierre',cls:res('Stone'),category:'Ressources'},
   wood:{name:'Bois',cls:res('Wood'),category:'Ressources'},
@@ -60,7 +85,7 @@ export const REWARDS=Object.freeze({
   eggArgent:{name:'Œuf d’Argentavis',cls:asset('Test','PrimalItemConsumable_Egg_Argent'),category:'Consommables'},
   foundation:{name:'Fondation en métal',cls:asset('CoreBlueprints/Items/Structures/Metal','PrimalItemStructure_MetalFloor'),category:'Structures'}
 });
-const ENABLED=new Set(['stone','metal','crystal','paste','element','polymer','cryopod','spino','rex','yuty','giga','argent','theri','dread','raptor','rocket','rifle','cake','canteen','meat','torch','fur','kibble','eggRaptor','eggArgent','foundation','pick','crossbow','spyglass','tranq','narcotic','heal']);
+const ENABLED=new Set(['omegaBasic','omegaBeta','omegaGamma','omegaDelta','omegaElite','omegaAlpha','omegaApex','omegaAncient','omegaEndless','chaosXpSmall','chaosXpMedium','chaosStamina','chaosForge','chaosSmithy','chaosBed','chaosEggAnky','chaosEggArgent','chaosBoots','chaosGloves','chaosHelmet','chaosPants','chaosShirt','stone','metal','crystal','paste','element','polymer','cryopod','spino','rex','yuty','giga','argent','theri','dread','raptor','rocket','rifle','cake','canteen','meat','torch','fur','kibble','eggRaptor','eggArgent','foundation','pick','crossbow','spyglass','tranq','narcotic','heal']);
 const rw=(id,quantity=1)=>({id,quantity,quality:0});
 const ADVENT=[
  ['500 lingots de métal',rw('metal',500)],['3 Cryopods',rw('cryopod',3)],['1 selle de Spino',rw('spino')],['300 pâtes de ciment',rw('paste',300)],['200 cristaux',rw('crystal',200)],['50 éléments',rw('element',50)],['1 longue-vue',rw('spyglass')],['1 lance-roquettes',rw('rocket')],['1 selle de Rex',rw('rex')],['20 breuvages médicinaux',rw('heal',20)],['1 selle de Yutyrannus',rw('yuty')],['500 polymères',rw('polymer',500)],['100 éléments',rw('element',100)],['1 selle de Giganotosaure',rw('giga')],['25 gâteaux aux légumes sucrés',rw('cake',25)],['1 selle d’Argentavis',rw('argent')],['1 carabine à canon long',rw('rifle')],['1 000 polymères',rw('polymer',1000)],['1 gourde en polymère',rw('canteen')],['1 selle de Thérizinosaure',rw('theri')],['2 000 lingots de métal',rw('metal',2000)],['10 Cryopods',rw('cryopod',10)],['250 éléments',rw('element',250)],['1 selle de Dreadnoughtus',rw('dread')]
@@ -69,9 +94,21 @@ const bt=(xp,title,...rewards)=>({xp,title,rewards});
 const TRACKS=[
  {id:'principal',name:'Dragontopia · Classique',map:'DRAGONTOPIA',tiers:[
  bt(25,'5 breuvages médicinaux',rw('heal',5)),bt(45,'20 viandes cuites',rw('meat',20)),bt(75,'1 pioche en métal',rw('pick')),bt(95,'1 arbalète et 25 flèches tranquillisantes',rw('crossbow'),rw('tranq',25)),bt(115,'1 torche',rw('torch')),bt(150,'250 lingots de métal',rw('metal',250)),bt(175,'150 cristaux',rw('crystal',150)),bt(195,'1 plastron en fourrure',rw('fur')),bt(225,'10 croquettes exceptionnelles',rw('kibble',10)),bt(250,'1 œuf de raptor',rw('eggRaptor')),bt(275,'10 fondations en métal',rw('foundation',10)),bt(300,'1 selle de raptor',rw('raptor')),bt(340,'1 selle d’Argentavis',rw('argent')),bt(380,'1 œuf d’Argentavis',rw('eggArgent')),bt(425,'100 éléments',rw('element',100))]},
- {id:'chaos',name:'Ragnarok · Primal Chaos',map:'RAGNAROK',tiers:[bt(25,'5 breuvages médicinaux',rw('heal',5)),bt(75,'1 arbalète et 25 flèches tranquillisantes',rw('crossbow'),rw('tranq',25)),bt(150,'100 narcotiques',rw('narcotic',100)),bt(275,'10 croquettes exceptionnelles',rw('kibble',10)),bt(425,'1 selle de Rex',rw('rex'))]},
+ {id:'chaos',name:'Ragnarok · Primal Chaos',map:'RAGNAROK',tiers:[
+ bt(25,'3 petites potions XP et 5 pâtes d’endurance Chaos',rw('chaosXpSmall',3),rw('chaosStamina',5)),
+ bt(75,'Forge et atelier Chaos',rw('chaosForge'),rw('chaosSmithy')),
+ bt(150,'Lit Chaos et 2 potions XP moyennes',rw('chaosBed'),rw('chaosXpMedium',2)),
+ bt(275,'Œufs fécondés Ankylosaure Beta et Argentavis Beta',rw('chaosEggAnky'),rw('chaosEggArgent')),
+ bt(425,'Ensemble volcanique complet · 5 pièces',rw('chaosBoots'),rw('chaosGloves'),rw('chaosHelmet'),rw('chaosPants'),rw('chaosShirt'))]},
+
  {id:'nemesis',name:'Primal Nemesis',map:null,tiers:[bt(25,'1 pioche en métal',rw('pick')),bt(75,'150 lingots de métal',rw('metal',150)),bt(150,'150 cristaux',rw('crystal',150)),bt(275,'1 selle de Spino',rw('spino')),bt(425,'100 éléments',rw('element',100))]},
- {id:'omega',name:'Astraeos · ARK Omega Ascended',map:'ASTRAEOS',tiers:[bt(25,'20 viandes cuites',rw('meat',20)),bt(75,'1 longue-vue',rw('spyglass')),bt(150,'250 lingots de métal',rw('metal',250)),bt(275,'3 Cryopods',rw('cryopod',3)),bt(425,'100 éléments',rw('element',100))]},
+ {id:'omega',name:'Astraeos · ARK Omega Ascended',map:'ASTRAEOS',tiers:[
+ bt(25,'20 essences Basic Omega',rw('omegaBasic',20)),
+ bt(75,'15 essences Beta et 5 Gamma Omega',rw('omegaBeta',15),rw('omegaGamma',5)),
+ bt(150,'10 essences Delta et 5 Elite Omega',rw('omegaDelta',10),rw('omegaElite',5)),
+ bt(275,'5 essences Alpha et 2 Apex Omega',rw('omegaAlpha',5),rw('omegaApex',2)),
+ bt(425,'1 essence Ancient et 1 Endless Omega',rw('omegaAncient'),rw('omegaEndless'))]},
+
  {id:'supreme',name:'ARK Supreme',map:null,tiers:[bt(25,'20 narcotiques',rw('narcotic',20)),bt(75,'1 arbalète',rw('crossbow')),bt(150,'10 croquettes exceptionnelles',rw('kibble',10)),bt(275,'1 selle de Rex',rw('rex')),bt(425,'150 éléments',rw('element',150))]},
  {id:'anunnaki',name:'Anunnaki Ascended',map:null,tiers:[bt(25,'1 torche',rw('torch')),bt(75,'150 cristaux',rw('crystal',150)),bt(150,'1 selle de raptor',rw('raptor')),bt(275,'1 selle d’Argentavis',rw('argent')),bt(425,'1 selle de Giganotosaure',rw('giga'))]},
  {id:'descended',name:'ARK Descended',map:null,tiers:[bt(25,'5 breuvages médicinaux',rw('heal',5)),bt(75,'250 lingots de métal',rw('metal',250)),bt(150,'10 fondations en métal',rw('foundation',10)),bt(275,'3 Cryopods',rw('cryopod',3)),bt(425,'150 éléments',rw('element',150))]},
@@ -85,6 +122,7 @@ const knownSeasonReward=title=>{
  const x=items.find(r=>normalize(r.title)===key);
  return x?.rewards||null;
 };
+const requiredMaps=rs=>[...new Set(rs.map(x=>REWARDS[x.id]?.map).filter(Boolean))];
 const showRewards=rs=>rs.map(x=>({id:x.id,name:REWARDS[x.id]?.name||'Récompense incompatible',quantity:x.quantity,quality:x.quality||0}));
 function validRewards(rewards){
   if(!Array.isArray(rewards)||!rewards.length||rewards.length>12)return null;
@@ -94,7 +132,7 @@ function validRewards(rewards){
     if(REWARDS[x.id].single&&x.quantity>25)return null;
     if((x.quality??0)>0&&!['pick','hatchet','crossbow'].includes(x.id))return null;
     seen.add(x.id);out.push({id:x.id,quantity:x.quantity,quality:x.quality??0});
-  }return out;
+  }return requiredMaps(out).length>1?null:out;
 }
 function itemDef(x){const r=REWARDS[x.id],name=r.name+' x'+x.quantity;
   if(x.id==='coins')return {type:'coins',amount:x.quantity,name:'coins',blob:''};
@@ -116,7 +154,7 @@ export function clusterAdapter(env=process.env,call=rconRequest){
 async function safetyBackup(dir){
   if(!dir)return;
   const folder=join(dir,'coffre-backups');mkdirSync(folder,{recursive:true,mode:0o700});
-  const dst=join(folder,'pre-coffre-programs-v2.sqlite');if(existsSync(dst))return;
+  const dst=join(folder,'pre-coffre-mod-passes-v3.sqlite');if(existsSync(dst))return;
   const tmp=dst+'.tmp';if(existsSync(tmp))unlinkSync(tmp);
   const source=new DatabaseSync(join(dir,'shop.sqlite'),{readOnly:true});
   try{await backup(source,tmp);chmodSync(tmp,0o600);const check=new DatabaseSync(tmp,{readOnly:true});try{if(check.prepare('PRAGMA quick_check').get().quick_check!=='ok')throw Error('backup integrity');}finally{check.close()}renameSync(tmp,dst);}
@@ -167,7 +205,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     async markDelivered(id,receipt){await db.prepare("UPDATE cmd_coffre_claims SET status='delivered',updated=?,receipt=? WHERE id=?").bind(clock(),asText(receipt,300),id).run();}
   };
   const delivery={
-    async isCompatible(gift,map){return (!gift.map||gift.map===map.id)&&!!validRewards(gift.rewards)&&cluster.maps.some(m=>m.id===map.id);},
+    async isCompatible(gift,map){return (!gift.map||gift.map===map.id)&&!!validRewards(gift.rewards)&&requiredMaps(gift.rewards).every(id=>id===map.id)&&cluster.maps.some(m=>m.id===map.id);},
     async send({gift,playerId,map,idempotencyKey:id}){
       const t=clock(),st=[];
       const reservation=await db.prepare("SELECT id FROM cmd_coffre_claims WHERE id=? AND player=? AND map=? AND status='reserved'").bind(id,playerId,map.id).first();
@@ -256,7 +294,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
       const rs=validRewards(config?JSON.parse(config.rewards):knownSeasonReward(row.title));
       if(!rs)return result({ok:true,status:'pending_catalog'});
       await db.batch([
-        db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,'Season Pass - '+row.title,JSON.stringify(rs),'one',user.player,'',t,0,t,'season-bridge'),
+        db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,'Season Pass - '+row.title,JSON.stringify(rs),'one',user.player,requiredMaps(rs)[0]||'',t,0,t,'season-bridge'),
         db.prepare("UPDATE cmd_coffre_season_imports SET gift=? WHERE id=? AND gift=''").bind(id,id)
       ]);
       console.log('CMD COFFRE season entitlement imported');
@@ -277,7 +315,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     if(!rewards||!title||!Number.isSafeInteger(starts)||starts<now-60||!Number.isSafeInteger(expires)||expires<0||(expires&&expires<=starts))return error('Cadeau ou dates invalides');
     let recipient='',audience=body.audience==='all'?'all':'one';
     if(audience==='one'){const user=await link(String(body.targetDiscordId||''));if(!user)return error('Compte destinataire non lié',404);recipient=user.player;}
-    const map=String(body.map||'');if(map&&!cluster.maps.some(x=>x.id===map))return error('Carte inconnue');
+    const required=requiredMaps(rewards)[0]||'',map=String(body.map||required);if(required&&map!==required)return error('Récompense réservée à '+required);if(map&&!cluster.maps.some(x=>x.id===map))return error('Carte inconnue');
     const id=randomUUID();
     await db.prepare("INSERT INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,title,JSON.stringify(rewards),audience,recipient,map,starts,expires,now,actor).run();
     return result({ok:true,id,title,rewards:showRewards(rewards),starts,expires,audience});
@@ -291,6 +329,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     if(!mode()||env.CMD_COFFRE_TEST!=='1'||!EOS.test(pilotTarget)||!user||user.player.toLowerCase()!==pilotTarget)return false;
     if(!loc.complete||loc.matches.length!==1||loc.matches[0].id!=='ASTRAEOS')return false;
     const id=await createTest(actor,user.player);
+    if(env.CMD_COFFRE_MOD_TEST==='1'){const testId='test-omega-'+createHash('sha256').update(user.player).digest('hex').slice(0,24),t=clock();await db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(testId,'Test Omega - 1 essence Basic',JSON.stringify([rw('omegaBasic')]),'one',user.player,'ASTRAEOS',t,0,t,actor).run();}
     console.log('CMD COFFRE targeted pilot gift ensured on ASTRAEOS');
     return Boolean(id);
   }
@@ -337,7 +376,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
       const gifts=(await db.prepare("SELECT id,title,audience,recipient,map,starts,expires,created,rewards FROM cmd_coffre_gifts ORDER BY created DESC LIMIT 100").all()).results.map(g=>({...g,recipient:undefined,rewards:showRewards(JSON.parse(g.rewards))}));
       const claims=(await db.prepare("SELECT c.id,c.gift,c.map,c.status,c.updated,c.receipt,g.title,(SELECT count(*) FROM cmd_coffre_mail m WHERE m.claim=c.id) total,(SELECT count(*) FROM cmd_coffre_mail m WHERE m.claim=c.id AND m.state='sent') sent FROM cmd_coffre_claims c JOIN cmd_coffre_gifts g ON g.id=c.gift ORDER BY c.updated DESC LIMIT 100").all()).results;
       const seasonPending=(await db.prepare("SELECT reward_id,title,count(*) n FROM cmd_coffre_season_imports WHERE gift='' GROUP BY reward_id,title ORDER BY reward_id LIMIT 100").all()).results;
-      return result({ok:true,gifts,claims,seasonPending,maps:cluster.maps,catalog:Object.entries(REWARDS).filter(([id])=>ENABLED.has(id)).map(([id,r])=>({id,name:r.name,category:r.category||'Monnaie'}))});
+      return result({ok:true,gifts,claims,seasonPending,maps:cluster.maps,catalog:Object.entries(REWARDS).filter(([id])=>ENABLED.has(id)).map(([id,r])=>({id,name:r.name,category:r.category||'Monnaie',map:r.map||''}))});
     }
     if(route==='create'){if(!admin)return error('Permission fondateur requise',403);return createGift(actor,b);}
     if(route==='program-xp'){if(!admin)return error('Permission fondateur requise',403);return programXp(actor,b);}

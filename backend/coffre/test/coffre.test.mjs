@@ -125,7 +125,24 @@ test('live Advent, independent map passes, Season Pass imports and delivery isol
  d=await call('programs');assert.equal(d.tracks.find(t=>t.id==='omega').xp,15);assert.equal(d.tracks.find(t=>t.id==='chaos').xp,0);
  const xp={targetDiscordId:discordId,source:'vote',map:'ASTRAEOS',verified:true};assert.equal((await call('program-xp',xp)).added,true);assert.equal((await call('program-xp',xp)).added,false);
  const omega=await call('program-claim',{program:'battle',track:'omega',xp:25});assert.equal(omega.ok,true);assert.equal((await call('program-claim',{program:'battle',track:'chaos',xp:25})).ok,false);
+ assert.equal(omega.program.tracks.find(t=>t.id==='omega').tiers[0].rewards[0].id,'omegaBasic');
+ assert.equal(omega.program.tracks.find(t=>t.id==='chaos').tiers[0].rewards[0].id,'chaosXpSmall');
  map='RAGNAROK';assert.equal((await call('redeem',{giftId:omega.giftId})).status,'incompatible');
+ assert.equal((await call('create',{title:'Wrong mod',audience:'one',targetDiscordId:discordId,map:'DRAGONTOPIA',rewards:[{id:'omegaBasic',quantity:1}]})).ok,false);
+ assert.equal((await call('create',{title:'Mixed mods',audience:'one',targetDiscordId:discordId,rewards:[{id:'omegaBasic',quantity:1},{id:'chaosXpSmall',quantity:1}]})).ok,false);
+ const chaosGift=await call('create',{title:'Chaos test',audience:'one',targetDiscordId:discordId,rewards:[{id:'chaosXpSmall',quantity:1}]});
+ assert.equal(chaosGift.ok,true);
+ assert.equal((await call('list')).available.find(g=>g.id===chaosGift.id).map,'RAGNAROK');
+ map='ASTRAEOS';
+ assert.equal((await call('redeem',{giftId:chaosGift.id})).status,'incompatible');
+ assert.equal((await call('redeem',{giftId:omega.giftId})).status,'awaiting_game_claim');
+ let modMail=await db.prepare("SELECT id FROM mailbox ORDER BY id DESC LIMIT 1").first('id');
+ assert.match(await (await coffre.gameClaim(Buffer.from(modMail+'|'+player+'|ASTRAEOS|one'))).text(),/\/ArkOmega\/Items\/Essence\/PrimalItem_BasicEssence/);
+ map='RAGNAROK';
+ assert.equal((await call('redeem',{giftId:chaosGift.id})).status,'awaiting_game_claim');
+ modMail=await db.prepare("SELECT id FROM mailbox ORDER BY id DESC LIMIT 1").first('id');
+ assert.match(await (await coffre.gameClaim(Buffer.from(modMail+'|'+player+'|RAGNAROK|two'))).text(),/\/PrimalChaos\/3Items\/XpPotions\/PrimalItemConsumable_XPSmall/);
+ 
  const data={guildId,rewardId:42,claimId:77,title:'Unknown custom creature'};
  assert.equal((await call('season-import',data,'wrong')).ok,false);
  assert.equal((await call('season-import',{...data,guildId:discordId})).ok,false);
