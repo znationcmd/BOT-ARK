@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "site": "CMD Extinction ARK",
+  "fulfillment": {
+    "status": "configuration_only",
+    "automaticDeliveryEnabled": false,
+    "requireVerifiedBlueprints": true,
+    "cryopodSystem": "Super Cryo Storage",
+    "noReplacementOnLoss": true
+  },
+  "starters": [
+    {
+      "map": "ragnarok",
+      "mod": "Primal Chaos",
+      "name": "PACK DE DÉMARRAGE – CMD EXTINCTION",
+      "claimPolicy": "on_arrival_per_primal_map_pending_confirmation",
+      "items": [
+        {
+          "name": "Armure complète Toxic Primal Chaos",
+          "quantity": 1,
+          "set": true
+        },
+        {
+          "name": "Pioche Toxic Primal Chaos",
+          "quantity": 1
+        },
+        {
+          "name": "Hache Toxic Primal Chaos",
+          "quantity": 1
+        },
+        {
+          "name": "Faucille Toxic Primal Chaos",
+          "quantity": 1
+        },
+        {
+          "name": "Lance Toxic Primal Chaos",
+          "quantity": 1
+        },
+        {
+          "name": "Fusil à canon long",
+          "quantity": 1
+        },
+        {
+          "name": "Munitions tranquillisantes pour fusil à canon long",
+          "quantity": 50,
+          "verifyItemType": true
+        },
+        {
+          "name": "Harpon",
+          "quantity": 1
+        },
+        {
+          "name": "Filets",
+          "quantity": 10
+        },
+        {
+          "name": "Pistolet Cryo SCS",
+          "quantity": 1
+        },
+        {
+          "name": "Cryos SCS",
+          "quantity": 30
+        },
+        {
+          "name": "Terminal SCS",
+          "quantity": 1
+        },
+        {
+          "name": "Télécommande Shiny",
+          "quantity": 1,
+          "requiresMod": "Shiny",
+          "conditional": true
+        },
+        {
+          "name": "Croquettes Primal Chaos",
+          "quantity": 10,
+          "verifyBlueprint": true
+        },
+        {
+          "name": "Viande cuite",
+          "quantity": 50
+        }
+      ],
+      "creatures": [
+        {
+          "name": "Griffon",
+          "level": 450,
+          "flight": true,
+          "mod": "Primal Chaos",
+          "verifyBlueprint": true
+        },
+        {
+          "name": "Argentavis Toxic",
+          "level": 150,
+          "flight": true,
+          "mod": "Primal Chaos",
+          "verifyBlueprint": true
+        },
+        {
+          "name": "Argentavis Basic",
+          "level": 150,
+          "flight": true,
+          "mod": "Descended",
+          "conditional": true,
+          "verifyModInstallation": true,
+          "verifyBlueprint": true
+        }
+      ],
+      "delivery": "map_player_connected",
+      "bank": "map",
+      "replacement": false
+    },
+    {
+      "map": "astraeos",
+      "mod": "ARK Omega",
+      "name": "Starter Omega Tier 1",
+      "creatureTier": "Tier 1",
+      "items": [],
+      "creatures": [],
+      "status": "contents_and_blueprints_to_verify"
+    },
+    {
+      "map": "dragontopia",
+      "name": "Starter Mythique",
+      "creatureTier": "Mythique",
+      "items": [],
+      "creatures": [],
+      "status": "contents_and_blueprints_to_verify"
+    }
+  ]
+}
