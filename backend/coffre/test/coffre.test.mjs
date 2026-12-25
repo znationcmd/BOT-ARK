@@ -76,3 +76,28 @@ test('reuse an existing native code link; reject unverified, duplicate, or confl
  assert.equal((await (await api(portal,'account')).json()).ark,null);
  }finally{db.close()}
 });
+test('targeted test gift to verified EOS on Astraeos, once only and no admin grant',async()=>{
+ const db=new SQLiteD1(':memory:'),key='k'.repeat(40),player='d'.repeat(32),otherPlayer='e'.repeat(32),discordId='323456789012345678',other='323456789012345679';
+ let map='RAGNAROK';
+ const cluster={maps:['ASTRAEOS','RAGNAROK'].map(id=>({id,name:id})),findOnlinePlayer:async()=>({complete:true,matches:[{id:map}]})};
+ const api=(coffre,route,actor=discordId)=>coffre.handle(new Request('http://localhost/api/portal/coffre/'+route,{method:'POST',headers:{Authorization:'Bearer '+key},body:JSON.stringify({discordId:actor})}));
+ try {
+ const freshWorker=(await import('../worker.mjs?target-pilot')).default;
+ await freshWorker.fetch(new Request('http://localhost/ping',{headers:{'X-Shop-Key':key}}),{DB:db,SHOP_KEY:key});
+ await createPortalAccount({db,key,cluster}).init();
+ for(const [id,p] of [[discordId,player],[other,otherPlayer]]){
+  await db.prepare('INSERT INTO accounts(player,name,coins,updated) VALUES(?,?,?,?)').bind(p,'Pilot',10,1).run();
+  await db.prepare('INSERT INTO discord_links(discord_id,player,name,dname,created) VALUES(?,?,?,?,?)').bind(id,p,'Pilot','',1).run();
+  await db.prepare('INSERT INTO cmd_portal_verified_links(discord_id,player,name,verified_at) VALUES(?,?,?,?)').bind(id,p,'Pilot',1).run();
+ }
+ const coffre=await createCoffre({db,env:{PORTAL_KEY:key,CMD_COFFRE_MODE:'enabled',CMD_COFFRE_TEST:'1',CMD_COFFRE_TEST_EOS:player},cluster});
+ await coffre.seedTest();assert.equal((await (await api(coffre,'list')).json()).available.length,0);
+ map='ASTRAEOS';
+ assert.equal((await (await api(coffre,'list',other)).json()).available.length,0);
+ await coffre.seedTest();
+ const result=await (await api(coffre,'list')).json();assert.equal(result.admin,false);assert.equal(result.available.length,1);assert.equal(result.available[0].rewards[0].quantity,10);
+ assert.equal((await (await api(coffre,'list')).json()).available.length,1);
+ assert.equal((await api(coffre,'admin')).status,403);
+ assert.equal(await db.prepare('SELECT count(*) n FROM cmd_coffre_gifts').first('n'),1);
+ }finally{db.close()}
+});

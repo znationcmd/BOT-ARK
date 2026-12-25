@@ -75,7 +75,12 @@ async function safetyBackup(dir){
 export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapter(env),clock=NOW}){
   await safetyBackup(dir);
   const mode=()=>env.CMD_COFFRE_MODE==='enabled';
-  const founders=new Set(String(env.CMD_FOUNDER_DISCORD_IDS||'').split(/[\s,;]+/).filter(x=>DISCORD.test(x)));
+  const founderSetting=String(env.CMD_FOUNDER_DISCORD_IDS||'');
+  let founderTokens=founderSetting.split(/[\s,;]+/);
+  if(founderSetting.trim().startsWith('['))try{const parsed=JSON.parse(founderSetting);if(Array.isArray(parsed))founderTokens=parsed.filter(x=>typeof x==='string');}catch{}
+  const founders=new Set(founderTokens.filter(x=>DISCORD.test(x)));
+  const pilotTarget=String(env.CMD_COFFRE_TEST_EOS||'').toLowerCase();
+  console.log('CMD COFFRE configured founder count='+founders.size);
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_gifts(id TEXT PRIMARY KEY,title TEXT NOT NULL,rewards TEXT NOT NULL,audience TEXT NOT NULL,recipient TEXT NOT NULL DEFAULT '',map TEXT NOT NULL DEFAULT '',starts INTEGER NOT NULL,expires INTEGER NOT NULL,created INTEGER NOT NULL,created_by TEXT NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_claims(id TEXT PRIMARY KEY,gift TEXT NOT NULL,player TEXT NOT NULL,map TEXT NOT NULL,status TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL,receipt TEXT NOT NULL DEFAULT '',UNIQUE(gift,player))`),
@@ -148,8 +153,25 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     await db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,'Test Astraeos - 10 pierres',JSON.stringify([{id:'stone',quantity:10,quality:0}]),'one',player,'ASTRAEOS',t,0,t,discordId).run();
     return id;
   }
+  async function seedTarget(actor,user,loc){
+    if(!mode()||env.CMD_COFFRE_TEST!=='1'||!EOS.test(pilotTarget)||!user||user.player.toLowerCase()!==pilotTarget)return false;
+    if(!loc.complete||loc.matches.length!==1||loc.matches[0].id!=='ASTRAEOS')return false;
+    const id=await createTest(actor,user.player);
+    console.log('CMD COFFRE targeted pilot gift ensured on ASTRAEOS');
+    return Boolean(id);
+  }
   async function seedTest(){
     if(!mode()||env.CMD_COFFRE_TEST!=='1')return;
+    if(pilotTarget){
+      if(!EOS.test(pilotTarget))return;
+      const candidates=(await db.prepare("SELECT discord_id FROM discord_links WHERE lower(player)=?").bind(pilotTarget).all()).results;
+      if(candidates.length!==1){console.log('CMD COFFRE targeted pilot: no unique link');return;}
+      const actor=candidates[0].discord_id,user=await link(actor);
+      if(!user){console.log('CMD COFFRE targeted pilot: no verified link');return;}
+      const loc=await cluster.findOnlinePlayer(user.player);
+      if(!await seedTarget(actor,user,loc))console.log('CMD COFFRE targeted pilot: waiting for player on ASTRAEOS');
+      return;
+    }
     const eligible=[];
     for(const id of founders){const user=await link(id);if(!user)continue;const found=await cluster.findOnlinePlayer(user.player);if(found.complete&&found.matches.length===1&&found.matches[0].id==='ASTRAEOS')eligible.push([id,user.player]);}
     if(eligible.length===1){await createTest(...eligible[0]);console.log('CMD COFFRE test gift ready for verified founder on ASTRAEOS');}
@@ -194,6 +216,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     if(route==='list'){
       // Map is obtained live by RCON; never trust the cached game heartbeat as proof.
       const loc=await cluster.findOnlinePlayer(user.player);
+      await seedTarget(actor,user,loc);
       return result({ok:true,admin,playerName:user.name,coins:user.coins,map:loc.complete&&loc.matches.length===1?loc.matches[0].id:null,locationStatus:loc.complete?(loc.matches.length===1?'online':loc.matches.length?'ambiguous':'offline'):'unconfirmed',...await list(user.player)});
     }
     if(route==='test'){
