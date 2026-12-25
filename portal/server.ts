@@ -1,3 +1,4 @@
+import {coffrePage} from "./coffre-page";
 import {createHmac,timingSafeEqual} from "node:crypto";
 const bridgeSecret=String(Bun.env.DISCORD_BRIDGE_SECRET||Bun.env.SESSION_SECRET||"");
 // TLS is terminated by Railway before the request reaches Bun. Trust the canonical HTTPS origin, never client-supplied forwarding headers.
@@ -9,8 +10,8 @@ async function durableAccount(action:string,body:Record<string,unknown>){
   const key=String(Bun.env.CMD_PORTAL_API_KEY||"");
   if(key.length<32)return {status:503,data:{ok:false,error:"Base CMD indisponible. Réessaie."}};
   try{
-    const response=await fetch(accountBackend+"/api/portal/"+action,{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(8000)});
-    if(response.status===401||response.status===403||response.status>=500)return {status:503,data:{ok:false,error:"Base CMD indisponible. Réessaie."}};
+    const response=await fetch(accountBackend+"/api/portal/"+action,{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(action.startsWith("coffre/")?30000:8000)});
+    if(response.status===401||(!action.startsWith("coffre/")&&response.status===403)||response.status>=500)return {status:503,data:{ok:false,error:"Base CMD indisponible. Réessaie."}};
     return {status:response.status,data:await response.json()};
   }catch{return {status:503,data:{ok:false,error:"Base CMD indisponible. Réessaie."}};}
 }
@@ -121,10 +122,32 @@ async function liveCluster(){
 }
 const clusterHome=Buffer.from(assets["/index.html"][1],"base64").toString("utf8");
 assets["/index.html"][1]=Buffer.from(clusterHome.replace("</head>",clusterHead+"</head>").replace('<div class="portal-dashboard">','<div class="portal-dashboard">'+clusterMarkup)).toString("base64");
+assets["/index.html"][1]=Buffer.from(Buffer.from(assets["/index.html"][1],"base64").toString("utf8").replace('<div class="portal-dashboard">','<div class="portal-dashboard"><section style="padding:18px;border:1px solid #9777b5;border-radius:16px;background:#231536"><a href="/coffre" style="color:#c6ff6a;font-weight:800;font-size:1.15rem;">🎁 COFFRE EXTINCTION</a></section>')).toString("base64");
 
 Bun.serve({
   port: Number(Bun.env.PORT || 8080),
   async fetch(request) {
+    const coffrePath=new URL(request.url).pathname;
+    if(coffrePath==="/coffre"||coffrePath==="/coffre/"){
+      if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405});
+      if(!portalUser(request))return Response.redirect(PUBLIC_PORTAL_ORIGIN+"/mon-compte",302);
+      return new Response(request.method==="HEAD"?null:coffrePage,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+    }
+    if(coffrePath.startsWith("/api/coffre/")){
+      const user=portalUser(request);
+      if(!user)return accountJson({ok:false,error:"Connecte ton Discord sur Mon compte."},401);
+      if(request.method!=="POST")return accountJson({ok:false,error:"Méthode refusée"},405);
+      if(request.headers.get("origin")!==PUBLIC_PORTAL_ORIGIN)return accountJson({ok:false,error:"Origine invalide"},403);
+      const action=coffrePath.slice("/api/coffre/".length);
+      if(!["list","redeem","confirm","test","admin","create","admin-confirm"].includes(action))return accountJson({ok:false,error:"Route inconnue"},404);
+      try{
+        if(Number(request.headers.get("content-length")||0)>4096)return accountJson({ok:false,error:"Requête trop grande"},413);
+        const raw=await request.text();if(raw.length>4096)return accountJson({ok:false,error:"Requête trop grande"},413);
+        const body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body))throw Error("body");
+        const response=await durableAccount("coffre/"+action,{...body,discordId:String(user.id)});
+        return accountJson(response.data,response.status);
+      }catch{return accountJson({ok:false,error:"Requête invalide"},400)}
+    }
     if (request.method !== "GET" && request.method !== "HEAD" && !(request.method==="POST" && ["/api/platforms","/api/link-device","/api/ark-link"].includes(new URL(request.url).pathname))) {
       return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     }
@@ -175,7 +198,7 @@ Bun.serve({
     if(pathname==="/auth/discord-account"){const bridge=new URL("https://dashboard-production-e07b.up.railway.app/api/mod-auth/login");bridge.searchParams.set("bridge","https://cmd-ark-portail-production.up.railway.app");return Response.redirect(bridge.toString(),303)}
     if(pathname==="/auth/discord-bridge"){try{const token=url.searchParams.get("token")||"";if(!token)throw Error("missing_token");const verified=await fetch("https://dashboard-production-e07b.up.railway.app/api/mod-auth/verify-bridge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token}),signal:AbortSignal.timeout(10000)});if(!verified.ok)throw Error("verification_"+verified.status);const result=await verified.json();const user=result.user;if(!user?.id||!/^[0-9]{15,22}$/.test(String(user.id)))throw Error("invalid_user");if(bridgeSecret.length<32)throw Error("missing_cmd_secret");const data=Buffer.from(JSON.stringify({v:1,id:String(user.id),name:String(user.name||"Discord").slice(0,100),exp:Date.now()+2592000000})).toString("base64url");const code=String(Math.floor(10000000+Math.random()*90000000));pendingLinks.set(code,{id:String(user.id),name:String(user.name||"Discord"),expires:Date.now()+300000});for(const [k,v] of pendingLinks)if(v.expires<Date.now())pendingLinks.delete(k);const html='<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>Discord lié · CMD EXTINCTION ARK</title><body style="font:18px system-ui;background:#1a102a;color:white;padding:25px;max-width:560px;margin:auto"><h1>✅ Discord autorisé</h1><p>Compte : '+String(user.name||"Discord").replace(/[<>&"']/g,"")+'</p><p>Si tu utilises CMD installé sur iPhone, ouvre l’application et saisis ce code dans « Mes comptes liés » :</p><p style="font-size:38px;letter-spacing:5px;color:#b3ff4b;font-weight:bold">'+code+'</p><p>Code valable 5 minutes, à usage unique. Ne le partage pas.</p><a style="color:#b3ff4b" href="/mon-compte">Continuer sur le site</a></body></html>';return new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Set-Cookie":"cmd_ark_account="+data+"."+signature(data)+"; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax"}})}catch(e){const reason=String(e instanceof Error?e.message:"unknown").replace(/[^a-zA-Z0-9_]/g,"").slice(0,60);return Response.redirect(url.origin+"/mon-compte?discord_error="+reason,303)}}
 
-    if(pathname==="/mon-compte"||pathname==="/mon-compte/"){const html='<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#211133"><title>Mes comptes liés · CMD EXTINCTION ARK</title><style>body{background:#160b27;color:#f6edff;font:17px system-ui;margin:0;padding:16px}main{max-width:680px;margin:20px auto}a{color:#b3ff4b}h1{font-size:clamp(26px,6vw,40px)}.button,button{background:#adf43b;color:#142200;padding:12px 18px;border:0;border-radius:12px;font-weight:800;display:inline-block;text-decoration:none}input{background:white;color:#111;font-size:16px}form{border-top:1px solid #6b488e;padding-top:10px}</style><script defer src="/cmd-account.js?v=20261223-durable-ark-link"></script></head><body><main><p><a href="/">← CMD EXTINCTION ARK</a></p><h1>🎮 Mes comptes liés</h1><section id="compte-ark"><p>Chargement de ton profil Discord…</p></section></main></body></html>';return new Response(request.method==="HEAD"?null:html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}})}
+    if(pathname==="/mon-compte"||pathname==="/mon-compte/"){const html='<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#211133"><title>Mes comptes liés · CMD EXTINCTION ARK</title><style>body{background:#160b27;color:#f6edff;font:17px system-ui;margin:0;padding:16px}main{max-width:680px;margin:20px auto}a{color:#b3ff4b}h1{font-size:clamp(26px,6vw,40px)}.button,button{background:#adf43b;color:#142200;padding:12px 18px;border:0;border-radius:12px;font-weight:800;display:inline-block;text-decoration:none}input{background:white;color:#111;font-size:16px}form{border-top:1px solid #6b488e;padding-top:10px}</style><script defer src="/cmd-account.js?v=20261223-durable-ark-link"></script></head><body><main><p><a href="/">← CMD EXTINCTION ARK</a></p><h1>🎮 Mes comptes liés</h1><p><a class="button" href="/coffre">🎁 COFFRE EXTINCTION</a></p><section id="compte-ark"><p>Chargement de ton profil Discord…</p></section></main></body></html>';return new Response(request.method==="HEAD"?null:html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}})}
     if(pathname==="/cmd-ark-hero-hd.webp"||pathname==="/cmd-ark-complete-theme.css"){
       const file = Bun.file(new URL("."+pathname,import.meta.url));
       return new Response(request.method==="HEAD"?null:file,{headers:{"Content-Type":file.type,"Content-Length":String(file.size),"Cache-Control":"public, max-age=3600","X-Content-Type-Options":"nosniff"}});
