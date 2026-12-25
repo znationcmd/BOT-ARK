@@ -174,6 +174,23 @@ Bun.serve({
     }
     const url = new URL(request.url);
     const pathname = url.pathname;
+    if(pathname==="/api/extinction/starter/creatures"&&request.method==="GET"){
+      const catalog=await import("../config/cmd-extinction-ark-shop.catalog.json");
+      const data=catalog.default;
+      const map=String(url.searchParams.get("map")||"").trim().toLowerCase();
+      if(!map||!data.maps.some((m:{id:string})=>m.id===map))return Response.json({ok:false,error:"Carte inconnue"},{status:400});
+      const mods=(data.creatureModRegistry||[]).filter((mod:{assignedMaps?:string[]})=>mod.assignedMaps?.includes(map));
+      const creatures=mods.flatMap((mod:{id:number,name:string,creatures?:Array<{name?:string,className:string,blueprint?:string,serverVerified?:boolean}>})=>(mod.creatures||[]).map(c=>({
+        id:String(mod.id)+":"+c.className,
+        name:c.name||c.className.replace(/_Character_BP_.*$/,"").replace(/_/g," "),
+        modId:mod.id,modName:mod.name,
+        className:c.className,blueprint:c.blueprint||null,
+        selectable:c.serverVerified===true,
+        deliveryStatus:c.serverVerified===true?"server_verified":"awaiting_server_verification"
+      })));
+      return Response.json({ok:true,map,creatures,deliveryEnabled:creatures.some(c=>c.selectable)},{headers:{"Cache-Control":"no-store"}});
+    }
+
     if(pathname==="/api/extinction/shop/catalog"&&request.method==="GET"){
       const catalog=await import("../config/cmd-extinction-ark-shop.catalog.json");
       const data=catalog.default;
