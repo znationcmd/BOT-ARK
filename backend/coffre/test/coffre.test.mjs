@@ -101,3 +101,39 @@ test('targeted test gift to verified EOS on Astraeos, once only and no admin gra
  assert.equal(await db.prepare('SELECT count(*) n FROM cmd_coffre_gifts').first('n'),1);
  }finally{db.close()}
 });
+test('live Advent, independent map passes, Season Pass imports and delivery isolation',async()=>{
+ const db=new SQLiteD1(':memory:'),key='k'.repeat(40),seasonKey='s'.repeat(40),player='f'.repeat(32),discordId='423456789012345678',guildId='523456789012345678';
+ let map='ASTRAEOS',now=Date.parse('2026-12-01T10:00:00Z')/1000;
+ const cluster={maps:['ASTRAEOS','RAGNAROK','DRAGONTOPIA','FUTURE'].map(id=>({id,name:id})),findOnlinePlayer:async()=>({complete:true,matches:map?[{id:map}]:[]}),mapFromServer:s=>s};
+ try {
+ const freshWorker=(await import('../worker.mjs?program-test')).default;
+ await freshWorker.fetch(new Request('http://localhost/ping',{headers:{'X-Shop-Key':key}}),{DB:db,SHOP_KEY:key});
+ await createPortalAccount({db,key,cluster}).init();
+ await db.prepare('INSERT INTO accounts(player,name,coins,updated) VALUES(?,?,?,?)').bind(player,'Program',50,1).run();
+ await db.prepare('INSERT INTO discord_links(discord_id,player,name,dname,created) VALUES(?,?,?,?,?)').bind(discordId,player,'Program','Verified',1).run();
+ const coffre=await createCoffre({db,env:{PORTAL_KEY:key,CMD_COFFRE_MODE:'enabled',CMD_FOUNDER_DISCORD_IDS:discordId,CMD_COFFRE_SEASON_KEY:seasonKey,CMD_SEASON_GUILD_ID:guildId},cluster,clock:()=>now});
+ const call=async(route,body={},secret=seasonKey,actor=discordId)=>(await coffre.handle(new Request('http://localhost/api/portal/coffre/'+route,{method:'POST',headers:{Authorization:'Bearer '+key,'X-Coffre-Season-Key':secret},body:JSON.stringify({discordId:actor,...body})}))).json();
+ let d=await call('programs');assert.equal(d.tracks.length,4);assert.equal(d.tracks.find(t=>t.map==='ASTRAEOS').id,'omega');assert.equal(d.tracks.find(t=>t.map==='RAGNAROK').id,'chaos');assert.equal(d.tracks.find(t=>t.map==='FUTURE').id,'classic-FUTURE');
+ assert.equal((await call('program-claim',{program:'advent',day:2})).ok,false);
+ assert.equal((await call('program-claim',{program:'battle',track:'omega',xp:25})).ok,false);
+ const g=await Promise.all([call('program-claim',{program:'advent',day:1}),call('program-claim',{program:'advent',day:1})]);assert.equal(g[0].giftId,g[1].giftId);
+ assert.equal((await call('list')).available.length,1);assert.equal((await call('programs')).tracks[0].xp,0);
+ assert.equal((await call('redeem',{giftId:g[0].giftId})).status,'awaiting_game_claim');
+ const id=await db.prepare("SELECT id FROM mailbox").first('id');
+ assert.match(await (await coffre.gameClaim(Buffer.from(id+'|'+player+'|ASTRAEOS|rid'))).text(),/^OK\|adminshop\|1\|.*MetalIngot/);
+ const claim=(await call('list')).history[0];assert.equal((await call('confirm',{claimId:claim.id,received:true})).status,'delivered');
+ d=await call('programs');assert.equal(d.tracks.find(t=>t.id==='omega').xp,15);assert.equal(d.tracks.find(t=>t.id==='chaos').xp,0);
+ const xp={targetDiscordId:discordId,source:'vote',map:'ASTRAEOS',verified:true};assert.equal((await call('program-xp',xp)).added,true);assert.equal((await call('program-xp',xp)).added,false);
+ const omega=await call('program-claim',{program:'battle',track:'omega',xp:25});assert.equal(omega.ok,true);assert.equal((await call('program-claim',{program:'battle',track:'chaos',xp:25})).ok,false);
+ map='RAGNAROK';assert.equal((await call('redeem',{giftId:omega.giftId})).status,'incompatible');
+ const data={guildId,rewardId:42,claimId:77,title:'Unknown custom creature'};
+ assert.equal((await call('season-import',data,'wrong')).ok,false);
+ assert.equal((await call('season-import',{...data,guildId:discordId})).ok,false);
+ assert.equal((await call('season-import',data)).status,'pending_catalog');assert.equal((await call('list')).seasonPending.length,1);
+ assert.equal((await call('season-map',{rewardId:42,rewards:[{id:'stone',quantity:1}]})).ok,true);
+ assert.equal((await call('season-import',data)).status,'in_coffre');assert.equal((await call('season-import',data)).status,'in_coffre');
+ assert.equal((await call('season-import',{...data,claimId:78})).ok,false);
+ assert.equal((await call('list')).available.filter(x=>x.title.startsWith('Season Pass')).length,1);
+ assert.equal(await db.prepare('SELECT coins FROM accounts WHERE player=?').bind(player).first('coins'),50);
+ }finally{db.close()}
+});

@@ -15,7 +15,10 @@ const asset=(dir,cls)=>'/Game/PrimalEarth/'+dir+'/'+cls+'.'+cls+'_C';
 const res=x=>asset('CoreBlueprints/Resources','PrimalItemResource_'+x);
 const weapon=x=>asset('CoreBlueprints/Weapons',x);
 const consumable=x=>asset('CoreBlueprints/Items/Consumables','PrimalItemConsumable_'+x);
-// Native blueprint candidates. Pilot allows only stone until real inventory validation.
+const saddle=x=>asset('CoreBlueprints/Items/Armor/Saddles','PrimalItemArmor_'+x);
+const custom=(dir,cls)=>dir+'/'+cls+'.'+cls+'_C';
+
+// Native ARK paths documented in the official ARK community wiki / ASA item spawn references; no mod creatures.
 export const REWARDS=Object.freeze({
   coins:{name:'Pièces Extinction',type:'coins'},
   stone:{name:'Pierre',cls:res('Stone'),category:'Ressources'},
@@ -33,14 +36,62 @@ export const REWARDS=Object.freeze({
   tranq:{name:'Flèche tranquillisante',cls:weapon('PrimalItemAmmo_ArrowTranq'),category:'Consommables'},
   narcotic:{name:'Narcotique',cls:consumable('Narcotic'),category:'Consommables'},
   heal:{name:'Breuvage médical',cls:consumable('HealSoup'),category:'Consommables'},
-  bed:{name:'Lit simple',cls:asset('CoreBlueprints/Items/Structures/Misc','PrimalItemStructure_Bed_Simple'),category:'Structures'}
+  bed:{name:'Lit simple',cls:asset('CoreBlueprints/Items/Structures/Misc','PrimalItemStructure_Bed_Simple'),category:'Structures'},
+  element:{name:'Élément',cls:res('Element'),category:'Ressources'},
+  polymer:{name:'Polymère',cls:res('Polymer'),category:'Ressources'},
+  cryopod:{name:'Cryopod vide',cls:custom('/Game/Extinction/CoreBlueprints/Weapons','PrimalItem_WeaponEmptyCryopod'),category:'Équipements',single:true},
+  spino:{name:'Selle de Spino',cls:saddle('SpinoSaddle'),category:'Selles'},
+  rex:{name:'Selle de Rex',cls:saddle('RexSaddle'),category:'Selles'},
+  yuty:{name:'Selle de Yutyrannus',cls:saddle('YutySaddle'),category:'Selles'},
+  giga:{name:'Selle de Giganotosaure',cls:saddle('GigantSaddle'),category:'Selles'},
+  argent:{name:'Selle d’Argentavis',cls:saddle('ArgentavisSaddle'),category:'Selles'},
+  theri:{name:'Selle de Thérizinosaure',cls:saddle('TherizinosaurusSaddle'),category:'Selles'},
+  dread:{name:'Selle plateforme de Dreadnoughtus',cls:custom('/Game/Extinction/CoreBlueprints/Items/Saddle','PrimalItemArmor_DreadSaddle_Platform'),category:'Selles'},
+  raptor:{name:'Selle de raptor',cls:saddle('RaptorSaddle'),category:'Selles'},
+  rocket:{name:'Lance-roquettes',cls:weapon('PrimalItem_WeaponRocketLauncher'),category:'Armes'},
+  rifle:{name:'Carabine à canon long',cls:weapon('PrimalItem_WeaponOneShotRifle'),category:'Armes'},
+  cake:{name:'Gâteau aux légumes sucrés',cls:consumable('SweetVeggieCake'),category:'Consommables'},
+  canteen:{name:'Gourde en polymère',cls:consumable('CanteenCraftable'),category:'Équipements'},
+  meat:{name:'Viande cuite',cls:consumable('CookedMeat'),category:'Consommables'},
+  torch:{name:'Torche',cls:weapon('PrimalItem_WeaponTorch'),category:'Équipements'},
+  fur:{name:'Plastron en fourrure',cls:asset('CoreBlueprints/Items/Armor/Fur','PrimalItemArmor_FurShirt'),category:'Armures'},
+  kibble:{name:'Croquette exceptionnelle',cls:consumable('Kibble_Base_XLarge'),category:'Consommables'},
+  eggRaptor:{name:'Œuf de raptor',cls:asset('Test','PrimalItemConsumable_Egg_Raptor'),category:'Consommables'},
+  eggArgent:{name:'Œuf d’Argentavis',cls:asset('Test','PrimalItemConsumable_Egg_Argent'),category:'Consommables'},
+  foundation:{name:'Fondation en métal',cls:asset('CoreBlueprints/Items/Structures/Metal','PrimalItemStructure_MetalFloor'),category:'Structures'}
 });
+const ENABLED=new Set(['stone','metal','crystal','paste','element','polymer','cryopod','spino','rex','yuty','giga','argent','theri','dread','raptor','rocket','rifle','cake','canteen','meat','torch','fur','kibble','eggRaptor','eggArgent','foundation','pick','crossbow','spyglass','tranq','narcotic','heal']);
+const rw=(id,quantity=1)=>({id,quantity,quality:0});
+const ADVENT=[
+ ['500 lingots de métal',rw('metal',500)],['3 Cryopods',rw('cryopod',3)],['1 selle de Spino',rw('spino')],['300 pâtes de ciment',rw('paste',300)],['200 cristaux',rw('crystal',200)],['50 éléments',rw('element',50)],['1 longue-vue',rw('spyglass')],['1 lance-roquettes',rw('rocket')],['1 selle de Rex',rw('rex')],['20 breuvages médicinaux',rw('heal',20)],['1 selle de Yutyrannus',rw('yuty')],['500 polymères',rw('polymer',500)],['100 éléments',rw('element',100)],['1 selle de Giganotosaure',rw('giga')],['25 gâteaux aux légumes sucrés',rw('cake',25)],['1 selle d’Argentavis',rw('argent')],['1 carabine à canon long',rw('rifle')],['1 000 polymères',rw('polymer',1000)],['1 gourde en polymère',rw('canteen')],['1 selle de Thérizinosaure',rw('theri')],['2 000 lingots de métal',rw('metal',2000)],['10 Cryopods',rw('cryopod',10)],['250 éléments',rw('element',250)],['1 selle de Dreadnoughtus',rw('dread')]
+];
+const bt=(xp,title,...rewards)=>({xp,title,rewards});
+const TRACKS=[
+ {id:'principal',name:'Dragontopia · Classique',map:'DRAGONTOPIA',tiers:[
+ bt(25,'5 breuvages médicinaux',rw('heal',5)),bt(45,'20 viandes cuites',rw('meat',20)),bt(75,'1 pioche en métal',rw('pick')),bt(95,'1 arbalète et 25 flèches tranquillisantes',rw('crossbow'),rw('tranq',25)),bt(115,'1 torche',rw('torch')),bt(150,'250 lingots de métal',rw('metal',250)),bt(175,'150 cristaux',rw('crystal',150)),bt(195,'1 plastron en fourrure',rw('fur')),bt(225,'10 croquettes exceptionnelles',rw('kibble',10)),bt(250,'1 œuf de raptor',rw('eggRaptor')),bt(275,'10 fondations en métal',rw('foundation',10)),bt(300,'1 selle de raptor',rw('raptor')),bt(340,'1 selle d’Argentavis',rw('argent')),bt(380,'1 œuf d’Argentavis',rw('eggArgent')),bt(425,'100 éléments',rw('element',100))]},
+ {id:'chaos',name:'Ragnarok · Primal Chaos',map:'RAGNAROK',tiers:[bt(25,'5 breuvages médicinaux',rw('heal',5)),bt(75,'1 arbalète et 25 flèches tranquillisantes',rw('crossbow'),rw('tranq',25)),bt(150,'100 narcotiques',rw('narcotic',100)),bt(275,'10 croquettes exceptionnelles',rw('kibble',10)),bt(425,'1 selle de Rex',rw('rex'))]},
+ {id:'nemesis',name:'Primal Nemesis',map:null,tiers:[bt(25,'1 pioche en métal',rw('pick')),bt(75,'150 lingots de métal',rw('metal',150)),bt(150,'150 cristaux',rw('crystal',150)),bt(275,'1 selle de Spino',rw('spino')),bt(425,'100 éléments',rw('element',100))]},
+ {id:'omega',name:'Astraeos · ARK Omega Ascended',map:'ASTRAEOS',tiers:[bt(25,'20 viandes cuites',rw('meat',20)),bt(75,'1 longue-vue',rw('spyglass')),bt(150,'250 lingots de métal',rw('metal',250)),bt(275,'3 Cryopods',rw('cryopod',3)),bt(425,'100 éléments',rw('element',100))]},
+ {id:'supreme',name:'ARK Supreme',map:null,tiers:[bt(25,'20 narcotiques',rw('narcotic',20)),bt(75,'1 arbalète',rw('crossbow')),bt(150,'10 croquettes exceptionnelles',rw('kibble',10)),bt(275,'1 selle de Rex',rw('rex')),bt(425,'150 éléments',rw('element',150))]},
+ {id:'anunnaki',name:'Anunnaki Ascended',map:null,tiers:[bt(25,'1 torche',rw('torch')),bt(75,'150 cristaux',rw('crystal',150)),bt(150,'1 selle de raptor',rw('raptor')),bt(275,'1 selle d’Argentavis',rw('argent')),bt(425,'1 selle de Giganotosaure',rw('giga'))]},
+ {id:'descended',name:'ARK Descended',map:null,tiers:[bt(25,'5 breuvages médicinaux',rw('heal',5)),bt(75,'250 lingots de métal',rw('metal',250)),bt(150,'10 fondations en métal',rw('foundation',10)),bt(275,'3 Cryopods',rw('cryopod',3)),bt(425,'150 éléments',rw('element',150))]},
+ {id:'jurassic',name:'Jurassic Awakening',map:null,tiers:[bt(25,'20 viandes cuites',rw('meat',20)),bt(75,'1 pioche en métal',rw('pick')),bt(150,'1 gourde en polymère',rw('canteen')),bt(275,'1 plastron en fourrure',rw('fur')),bt(425,'1 selle de raptor',rw('raptor'))]}
+];
+const parisDate=t=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date(t*1000)).filter(x=>x.type!=='literal').map(x=>[x.type,Number(x.value)]));
+const giftKey=(...parts)=>'award-'+createHash('sha256').update(parts.join('|')).digest('hex').slice(0,48);
+const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/’/g,"'").replace(/\s+/g,' ').trim();
+const knownSeasonReward=title=>{
+ const key=normalize(title),items=[...ADVENT.map(([title,r])=>({title,rewards:[r]})),...TRACKS.flatMap(t=>t.tiers)];
+ const x=items.find(r=>normalize(r.title)===key);
+ return x?.rewards||null;
+};
 const showRewards=rs=>rs.map(x=>({id:x.id,name:REWARDS[x.id]?.name||'Récompense incompatible',quantity:x.quantity,quality:x.quality||0}));
 function validRewards(rewards){
   if(!Array.isArray(rewards)||!rewards.length||rewards.length>12)return null;
   const seen=new Set(),out=[];
   for(const x of rewards){
-    if(!x||!Object.hasOwn(REWARDS,x.id)||!['stone'].includes(x.id)||seen.has(x.id)||!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>10000||!Number.isInteger(x.quality??0)||(x.quality??0)<0||(x.quality??0)>5)return null;
+    if(!x||!Object.hasOwn(REWARDS,x.id)||!ENABLED.has(x.id)||seen.has(x.id)||!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>10000||!Number.isInteger(x.quality??0)||(x.quality??0)<0||(x.quality??0)>5)return null;
+    if(REWARDS[x.id].single&&x.quantity>25)return null;
     if((x.quality??0)>0&&!['pick','hatchet','crossbow'].includes(x.id))return null;
     seen.add(x.id);out.push({id:x.id,quantity:x.quantity,quality:x.quality??0});
   }return out;
@@ -65,7 +116,7 @@ export function clusterAdapter(env=process.env,call=rconRequest){
 async function safetyBackup(dir){
   if(!dir)return;
   const folder=join(dir,'coffre-backups');mkdirSync(folder,{recursive:true,mode:0o700});
-  const dst=join(folder,'pre-coffre-v1.sqlite');if(existsSync(dst))return;
+  const dst=join(folder,'pre-coffre-programs-v2.sqlite');if(existsSync(dst))return;
   const tmp=dst+'.tmp';if(existsSync(tmp))unlinkSync(tmp);
   const source=new DatabaseSync(join(dir,'shop.sqlite'),{readOnly:true});
   try{await backup(source,tmp);chmodSync(tmp,0o600);const check=new DatabaseSync(tmp,{readOnly:true});try{if(check.prepare('PRAGMA quick_check').get().quick_check!=='ok')throw Error('backup integrity');}finally{check.close()}renameSync(tmp,dst);}
@@ -86,7 +137,11 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_claims(id TEXT PRIMARY KEY,gift TEXT NOT NULL,player TEXT NOT NULL,map TEXT NOT NULL,status TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL,receipt TEXT NOT NULL DEFAULT '',UNIQUE(gift,player))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_mail(mail_id INTEGER PRIMARY KEY,claim TEXT NOT NULL,ordinal INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'pending',sent_at INTEGER NOT NULL DEFAULT 0,UNIQUE(claim,ordinal))`),
     db.prepare(`CREATE INDEX IF NOT EXISTS cmd_coffre_claim_player ON cmd_coffre_claims(player,updated)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_events(id INTEGER PRIMARY KEY AUTOINCREMENT,claim TEXT NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,at INTEGER NOT NULL,note TEXT NOT NULL DEFAULT '')`)
+    db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_events(id INTEGER PRIMARY KEY AUTOINCREMENT,claim TEXT NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,at INTEGER NOT NULL,note TEXT NOT NULL DEFAULT '')`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_program_awards(year INTEGER NOT NULL,player TEXT NOT NULL,program TEXT NOT NULL,award_key TEXT NOT NULL,gift TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(year,player,program,award_key))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_map_xp(year INTEGER NOT NULL,player TEXT NOT NULL,map TEXT NOT NULL,source TEXT NOT NULL,xp INTEGER NOT NULL,created INTEGER NOT NULL,actor TEXT NOT NULL,PRIMARY KEY(year,player,map,source))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_season_imports(id TEXT PRIMARY KEY,guild TEXT NOT NULL,reward_id INTEGER NOT NULL,claim_id INTEGER NOT NULL,discord_id TEXT NOT NULL,player TEXT NOT NULL,title TEXT NOT NULL,gift TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL,UNIQUE(guild,reward_id,player),UNIQUE(guild,claim_id))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS cmd_coffre_season_catalog(guild TEXT NOT NULL,reward_id INTEGER NOT NULL,rewards TEXT NOT NULL,actor TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(guild,reward_id))`)
   ]);
   // Process crash after reservation is never silently retried.
   await db.prepare("UPDATE cmd_coffre_claims SET status='verification_required',updated=? WHERE status='reserved'").bind(clock()).run();
@@ -119,7 +174,8 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
       if(!reservation)throw Error('Reservation no longer valid');
       // No direct RCON GiveItemToPlayer: it needs an implant ID. Use the actual
       // Shop & Auctions mailbox schema; each native claim is map-bound below.
-      for(const [i,x] of gift.rewards.entries()){
+      const pieces=gift.rewards.flatMap(x=>REWARDS[x.id].single?Array.from({length:x.quantity},()=>({...x,quantity:1})): [x]);
+      for(const [i,x] of pieces.entries()){
         const a=itemDef(x);
         st.push(db.prepare("INSERT INTO mailbox(player,type,amount,item_name,item_blob,note,created) VALUES(?,?,?,?,?,?,?)").bind(playerId,a.type,a.amount,a.name,a.blob,'COFFRE EXTINCTION - '+map.id,t));
         st.push(db.prepare("INSERT INTO cmd_coffre_mail(mail_id,claim,ordinal) VALUES(last_insert_rowid(),?,?)").bind(id,i));
@@ -135,7 +191,85 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     const t=clock();
     const available=(await db.prepare(`SELECT g.id,g.title,g.rewards,g.map,g.starts,g.expires FROM cmd_coffre_gifts g WHERE (g.audience='all' OR g.recipient=?) AND g.starts<=? AND (g.expires=0 OR g.expires>?) AND NOT EXISTS(SELECT 1 FROM cmd_coffre_claims c WHERE c.gift=g.id AND c.player=?) ORDER BY g.created DESC LIMIT 100`).bind(player,t,t,player).all()).results.map(g=>({...g,rewards:showRewards(JSON.parse(g.rewards))}));
     const history=(await db.prepare(`SELECT c.id,c.gift,c.map,c.status,c.created,c.updated,g.title,g.rewards,(SELECT count(*) FROM cmd_coffre_mail m WHERE m.claim=c.id) total,(SELECT count(*) FROM cmd_coffre_mail m WHERE m.claim=c.id AND m.state='sent') sent FROM cmd_coffre_claims c JOIN cmd_coffre_gifts g ON g.id=c.gift WHERE c.player=? ORDER BY c.created DESC LIMIT 100`).bind(player).all()).results.map(g=>({...g,rewards:showRewards(JSON.parse(g.rewards)),canConfirm:g.status==='verification_required'&&g.total>0&&g.sent===g.total}));
-    return {available,history};
+    const seasonPending=(await db.prepare("SELECT id,title,reward_id,created FROM cmd_coffre_season_imports WHERE player=? AND gift='' ORDER BY created DESC LIMIT 100").bind(player).all()).results;
+    return {available,history,seasonPending};
+  }
+  async function programState(player){
+    const t=clock(),d=parisDate(t);
+    const awards=(await db.prepare("SELECT program,award_key,gift FROM cmd_coffre_program_awards WHERE year=? AND player=?").bind(d.year,player).all()).results;
+    const claimed=awards.filter(x=>x.program==='advent').map(x=>Number(x.award_key));
+    const active=d.month===12;
+    const earned=(await db.prepare("SELECT c.map,count(*) n FROM cmd_coffre_program_awards a JOIN cmd_coffre_claims c ON c.gift=a.gift AND c.player=a.player WHERE a.year=? AND a.player=? AND a.program='advent' AND c.status='delivered' GROUP BY c.map").bind(d.year,player).all()).results;
+    const added=(await db.prepare("SELECT map,SUM(xp) xp FROM cmd_coffre_map_xp WHERE year=? AND player=? GROUP BY map").bind(d.year,player).all()).results;
+    let extraMaps={};try{extraMaps=JSON.parse(env.CMD_COFFRE_TRACK_MAPS||'{}')}catch{}
+    const definitions=TRACKS.map(track=>({...track,map:track.map??(typeof extraMaps?.[track.id]==='string'?extraMaps[track.id]:null)})).filter(track=>track.map&&cluster.maps.some(m=>m.id===track.map));
+    // One pass per configured map; a future map defaults to verified vanilla items.
+    const tracks=cluster.maps.map(m=>{
+      const track=definitions.find(t=>t.map===m.id)||{id:'classic-'+m.id,name:m.name+' · Classique',map:m.id,tiers:TRACKS[0].tiers};
+      const xp=15*Number(earned.find(x=>x.map===m.id)?.n||0)+Number(added.find(x=>x.map===m.id)?.xp||0);
+      return {id:track.id,name:track.name,map:m.id,xp,enabled:true,tiers:track.tiers.map(tier=>({xp:tier.xp,title:tier.title,rewards:showRewards(tier.rewards),claimed:awards.some(x=>x.program==='battle'&&x.award_key===m.id+':'+track.id+':'+tier.xp),available:xp>=tier.xp}))}
+    });
+    const pending=(await db.prepare("SELECT id,title,reward_id,created FROM cmd_coffre_season_imports WHERE player=? AND gift='' ORDER BY created DESC LIMIT 100").bind(player).all()).results;
+    const n=await db.prepare("SELECT count(*) n FROM cmd_coffre_gifts g WHERE (g.audience='all' OR g.recipient=?) AND g.starts<=? AND (g.expires=0 OR g.expires>?) AND NOT EXISTS(SELECT 1 FROM cmd_coffre_claims c WHERE c.player=? AND c.gift=g.id)").bind(player,t,t,player).first();
+    return {ok:true,year:d.year,month:d.month,day:d.day,active,advent:ADVENT.map(([title,r],i)=>({day:i+1,title,rewards:showRewards([r]),claimed:claimed.includes(i+1),available:active&&d.day>=i+1})),tracks,seasonPending:pending,availableCount:n.n};
+  }
+  async function grantProgram(actor,user,b){
+    const state=await programState(user.player),year=state.year;
+    let key,title,rewards,map='';
+    if(b.program==='advent'){
+      if(!state.active||!Number.isInteger(b.day)||b.day<1||b.day>24||state.day<b.day)return error('Case pas encore disponible.',409);
+      key=String(b.day);const day=ADVENT[b.day-1];title='Avent '+year+' - '+b.day+' décembre : '+day[0];rewards=[day[1]];
+    }else if(b.program==='battle'){
+      const track=state.tracks.find(x=>x.id===b.track),tier=track?.tiers.find(x=>x.xp===b.xp);
+      if(!tier||!track.enabled||!tier.available)return error('Palier verrouillé ou carte non configurée.',409);
+      key=track.map+':'+track.id+':'+tier.xp;title='Battle Pass '+track.name+' - '+tier.title;map=track.map||'';
+      rewards=(TRACKS.find(t=>t.id===track.id)||TRACKS[0]).tiers.find(t=>t.xp===tier.xp).rewards;
+    }else return error('Programme inconnu');
+    const id=giftKey(year,user.player,b.program,key),t=clock(),valid=validRewards(rewards);
+    if(!valid)return error('Récompense non disponible',409);
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO cmd_coffre_program_awards(year,player,program,award_key,gift,created) VALUES(?,?,?,?,?,?)").bind(year,user.player,b.program,key,id,t),
+      db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,title,JSON.stringify(valid),'one',user.player,map,t,0,t,actor)
+    ]);
+    console.log('CMD COFFRE program entitlement '+b.program+' recorded');
+    return result({ok:true,giftId:id,status:'in_coffre',program:await programState(user.player)});
+  }
+  async function programXp(actor,b){
+    const user=await link(String(b.targetDiscordId||''));if(!user)return error('Personnage non lié',404);
+    if(b.verified!==true||!['vote','event'].includes(b.source))return error('Activité vérifiée requise');
+    const t=clock(),d=parisDate(t),map=String(b.map||'');if(!cluster.maps.some(m=>m.id===map))return error('Carte invalide',409);
+    const r=await db.prepare("INSERT OR IGNORE INTO cmd_coffre_map_xp(year,player,map,source,xp,created,actor) VALUES(?,?,?,?,?,?,?)").bind(d.year,user.player,map,b.source,b.source==='vote'?25:50,t,actor).run();
+    return result({ok:true,added:r.meta.changes===1});
+  }
+  async function seasonImport(actor,user,b){
+    const guild=String(b.guildId||''),rewardId=b.rewardId,claimId=b.claimId,title=asText(b.title,100);
+    if(guild!==env.CMD_SEASON_GUILD_ID||!DISCORD.test(guild)||!Number.isSafeInteger(rewardId)||rewardId<1||!Number.isSafeInteger(claimId)||claimId<1||!title)return error('Season Pass invalide',403);
+    const t=clock(),id=giftKey('season',guild,rewardId,user.player);
+    // A reconciled or relinked external claim cannot generate a second reward.
+    const prior=await db.prepare("SELECT * FROM cmd_coffre_season_imports WHERE guild=? AND (claim_id=? OR (reward_id=? AND player=?))").bind(guild,claimId,rewardId,user.player).first();
+    if(prior&&(prior.player!==user.player||prior.discord_id!==actor||prior.reward_id!==rewardId||prior.claim_id!==claimId))return error('Récompense de saison déjà associée, contrôle manuel requis',409);
+    await db.prepare("INSERT OR IGNORE INTO cmd_coffre_season_imports(id,guild,reward_id,claim_id,discord_id,player,title,created) VALUES(?,?,?,?,?,?,?,?)").bind(id,guild,rewardId,claimId,actor,user.player,title,t).run();
+    const row=await db.prepare("SELECT * FROM cmd_coffre_season_imports WHERE id=?").bind(id).first();
+    if(!row)return error('Contrôle manuel requis',409);
+    if(!row.gift){
+      const config=await db.prepare("SELECT rewards FROM cmd_coffre_season_catalog WHERE guild=? AND reward_id=?").bind(guild,rewardId).first();
+      const rs=validRewards(config?JSON.parse(config.rewards):knownSeasonReward(row.title));
+      if(!rs)return result({ok:true,status:'pending_catalog'});
+      await db.batch([
+        db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,'Season Pass - '+row.title,JSON.stringify(rs),'one',user.player,'',t,0,t,'season-bridge'),
+        db.prepare("UPDATE cmd_coffre_season_imports SET gift=? WHERE id=? AND gift=''").bind(id,id)
+      ]);
+      console.log('CMD COFFRE season entitlement imported');
+    }
+    const claim=await db.prepare("SELECT status FROM cmd_coffre_claims WHERE gift=? AND player=?").bind(id,user.player).first();
+    return result({ok:true,status:claim?.status==='delivered'?'delivered':claim?.status||'in_coffre'});
+  }
+  async function seasonMap(actor,b){
+    const guild=String(env.CMD_SEASON_GUILD_ID||''),rewardId=b.rewardId,rs=validRewards(b.rewards);
+    if(!DISCORD.test(guild)||!Number.isSafeInteger(rewardId)||rewardId<1||!rs)return error('Configuration invalide');
+    if(!await db.prepare("SELECT 1 AS found FROM cmd_coffre_season_imports WHERE guild=? AND reward_id=?").bind(guild,rewardId).first())return error('Récompense de saison inconnue',404);
+    await db.prepare("INSERT INTO cmd_coffre_season_catalog(guild,reward_id,rewards,actor,updated) VALUES(?,?,?,?,?) ON CONFLICT(guild,reward_id) DO UPDATE SET rewards=excluded.rewards,actor=excluded.actor,updated=excluded.updated").bind(guild,rewardId,JSON.stringify(rs),actor,clock()).run();
+    return result({ok:true});
   }
   async function createGift(actor,body){
     const rewards=validRewards(body.rewards),title=asText(body.title,100),now=clock();
@@ -202,9 +336,16 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
       if(!admin)return error('Permission fondateur requise',403);
       const gifts=(await db.prepare("SELECT id,title,audience,recipient,map,starts,expires,created,rewards FROM cmd_coffre_gifts ORDER BY created DESC LIMIT 100").all()).results.map(g=>({...g,recipient:undefined,rewards:showRewards(JSON.parse(g.rewards))}));
       const claims=(await db.prepare("SELECT c.id,c.gift,c.map,c.status,c.updated,c.receipt,g.title,(SELECT count(*) FROM cmd_coffre_mail m WHERE m.claim=c.id) total,(SELECT count(*) FROM cmd_coffre_mail m WHERE m.claim=c.id AND m.state='sent') sent FROM cmd_coffre_claims c JOIN cmd_coffre_gifts g ON g.id=c.gift ORDER BY c.updated DESC LIMIT 100").all()).results;
-      return result({ok:true,gifts,claims,maps:cluster.maps,catalog:Object.entries(REWARDS).filter(([id])=>id==='stone').map(([id,r])=>({id,name:r.name,category:r.category||'Monnaie'}))});
+      const seasonPending=(await db.prepare("SELECT reward_id,title,count(*) n FROM cmd_coffre_season_imports WHERE gift='' GROUP BY reward_id,title ORDER BY reward_id LIMIT 100").all()).results;
+      return result({ok:true,gifts,claims,seasonPending,maps:cluster.maps,catalog:Object.entries(REWARDS).filter(([id])=>ENABLED.has(id)).map(([id,r])=>({id,name:r.name,category:r.category||'Monnaie'}))});
     }
     if(route==='create'){if(!admin)return error('Permission fondateur requise',403);return createGift(actor,b);}
+    if(route==='program-xp'){if(!admin)return error('Permission fondateur requise',403);return programXp(actor,b);}
+    if(route==='season-map'){if(!admin)return error('Permission fondateur requise',403);return seasonMap(actor,b);}
+    if(route==='season-import'){
+      const key=String(env.CMD_COFFRE_SEASON_KEY||''),got=Buffer.from(request.headers.get('x-coffre-season-key')||''),exp=Buffer.from(key);
+      if(key.length<32||got.length!==exp.length||!timingSafeEqual(got,exp))return error('Non autorisé',401);
+    }
     if(route==='admin-confirm'){if(!admin||b.verified!==true)return error('Vérification manuelle requise',403);return confirm(String(b.claimId||''),actor,null,true);}
     const user=await link(actor);
     if(!user){
@@ -212,6 +353,9 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
       if(route==='list')console.log('CMD COFFRE link check: '+(native?'native link needs verification or has conflict':'no native link for authenticated Discord'));
       return error(native?'Liaison ARK présente mais non confirmée ou conflictuelle. Vérifie ton personnage dans Mes comptes liés.':'Discord connecté. Aucun personnage ARK lié à ce compte. Dans Mes comptes liés, valide le code à six caractères du jeu.',409);
     }
+    if(route==='programs')return result(await programState(user.player));
+    if(route==='program-claim')return grantProgram(actor,user,b);
+    if(route==='season-import')return seasonImport(actor,user,b);
     if(route==='list')console.log('CMD COFFRE link check: verified '+user.source);
     if(route==='list'){
       // Map is obtained live by RCON; never trust the cached game heartbeat as proof.
