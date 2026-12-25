@@ -1,0 +1,4 @@
+## SCS rewards (mod 933099)
+Empty storage units use the craftable SCS Collection (`/SCS/SCSCryopod/PrimalItem_SCSCollection.PrimalItem_SCSCollection_C`), not the occupied container. Sources: https://arkcodes.com/mods/933099/super-cryo-storage/items and the author changelog https://www.curseforge.com/ark-survival-ascended/mods/super-cryo-storage/files/7940292.
+
+All new Advent, Battle Pass, Season Pass and admin gifts translate the old cryopod reward ID to scsCryo. SCS is operator-confirmed on ASTRAEOS, RAGNAROK and DRAGONTOPIA; future maps need CMD_COFFRE_SCS_MAPS. Existing unclaimed gifts and wholly unsent personal mail are migrated preserving IDs/quantities. Delivered and uncertain history is immutable. A verified pre-migration SQLite backup is retained under /data/coffre-backups. Do not restore production data over newer deliveries without manual reconciliation. The targeted pilot is a single SCS Collection, and actual inventory confirmation remains required.

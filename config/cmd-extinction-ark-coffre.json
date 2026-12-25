@@ -12,16 +12,25 @@
       {
         "id": "ASTRAEOS",
         "creatureMod": "ARK Omega",
-        "modId": 988797
+        "modId": 988797,
+        "additionalModIds": [
+          933099
+        ]
       },
       {
         "id": "RAGNAROK",
         "creatureMod": "Primal Chaos",
-        "modId": 932714
+        "modId": 932714,
+        "additionalModIds": [
+          933099
+        ]
       },
       {
         "id": "DRAGONTOPIA",
-        "creatureMod": "classic"
+        "creatureMod": "classic",
+        "additionalModIds": [
+          933099
+        ]
       }
     ]
   },
@@ -75,7 +84,23 @@
       "battle_pass",
       "quests"
     ],
-    "unverifiedCreatureClasses": "blocked"
+    "unverifiedCreatureClasses": "blocked",
+    "scs": {
+      "modId": 933099,
+      "emptyItemClass": "PrimalItem_SCSCollection_C",
+      "maps": [
+        "ASTRAEOS",
+        "RAGNAROK",
+        "DRAGONTOPIA"
+      ],
+      "replacementChannels": [
+        "advent",
+        "battle_pass",
+        "season_pass",
+        "admin_gifts"
+      ],
+      "physicalDelivery": "pilot_pending_inventory_confirmation"
+    }
   },
   "integration": {
     "runtime": "backend/coffre/coffre-runtime.mjs",

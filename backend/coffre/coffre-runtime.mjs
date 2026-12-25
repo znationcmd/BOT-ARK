@@ -65,6 +65,7 @@ export const REWARDS=Object.freeze({
   element:{name:'Élément',cls:res('Element'),category:'Ressources'},
   polymer:{name:'Polymère',cls:res('Polymer'),category:'Ressources'},
   cryopod:{name:'Cryopod vide',cls:custom('/Game/Extinction/CoreBlueprints/Weapons','PrimalItem_WeaponEmptyCryopod'),category:'Équipements',single:true},
+  scsCryo:{name:'Cryopod SCS (SCS Collection)',cls:custom('/SCS/SCSCryopod','PrimalItem_SCSCollection'),category:'SCS',single:true},
   spino:{name:'Selle de Spino',cls:saddle('SpinoSaddle'),category:'Selles'},
   rex:{name:'Selle de Rex',cls:saddle('RexSaddle'),category:'Selles'},
   yuty:{name:'Selle de Yutyrannus',cls:saddle('YutySaddle'),category:'Selles'},
@@ -85,10 +86,10 @@ export const REWARDS=Object.freeze({
   eggArgent:{name:'Œuf d’Argentavis',cls:asset('Test','PrimalItemConsumable_Egg_Argent'),category:'Consommables'},
   foundation:{name:'Fondation en métal',cls:asset('CoreBlueprints/Items/Structures/Metal','PrimalItemStructure_MetalFloor'),category:'Structures'}
 });
-const ENABLED=new Set(['omegaBasic','omegaBeta','omegaGamma','omegaDelta','omegaElite','omegaAlpha','omegaApex','omegaAncient','omegaEndless','chaosXpSmall','chaosXpMedium','chaosStamina','chaosForge','chaosSmithy','chaosBed','chaosEggAnky','chaosEggArgent','chaosBoots','chaosGloves','chaosHelmet','chaosPants','chaosShirt','stone','metal','crystal','paste','element','polymer','cryopod','spino','rex','yuty','giga','argent','theri','dread','raptor','rocket','rifle','cake','canteen','meat','torch','fur','kibble','eggRaptor','eggArgent','foundation','pick','crossbow','spyglass','tranq','narcotic','heal']);
+const ENABLED=new Set(['omegaBasic','omegaBeta','omegaGamma','omegaDelta','omegaElite','omegaAlpha','omegaApex','omegaAncient','omegaEndless','chaosXpSmall','chaosXpMedium','chaosStamina','chaosForge','chaosSmithy','chaosBed','chaosEggAnky','chaosEggArgent','chaosBoots','chaosGloves','chaosHelmet','chaosPants','chaosShirt','stone','metal','crystal','paste','element','polymer','cryopod','scsCryo','spino','rex','yuty','giga','argent','theri','dread','raptor','rocket','rifle','cake','canteen','meat','torch','fur','kibble','eggRaptor','eggArgent','foundation','pick','crossbow','spyglass','tranq','narcotic','heal']);
 const rw=(id,quantity=1)=>({id,quantity,quality:0});
 const ADVENT=[
- ['500 lingots de métal',rw('metal',500)],['3 Cryopods',rw('cryopod',3)],['1 selle de Spino',rw('spino')],['300 pâtes de ciment',rw('paste',300)],['200 cristaux',rw('crystal',200)],['50 éléments',rw('element',50)],['1 longue-vue',rw('spyglass')],['1 lance-roquettes',rw('rocket')],['1 selle de Rex',rw('rex')],['20 breuvages médicinaux',rw('heal',20)],['1 selle de Yutyrannus',rw('yuty')],['500 polymères',rw('polymer',500)],['100 éléments',rw('element',100)],['1 selle de Giganotosaure',rw('giga')],['25 gâteaux aux légumes sucrés',rw('cake',25)],['1 selle d’Argentavis',rw('argent')],['1 carabine à canon long',rw('rifle')],['1 000 polymères',rw('polymer',1000)],['1 gourde en polymère',rw('canteen')],['1 selle de Thérizinosaure',rw('theri')],['2 000 lingots de métal',rw('metal',2000)],['10 Cryopods',rw('cryopod',10)],['250 éléments',rw('element',250)],['1 selle de Dreadnoughtus',rw('dread')]
+ ['500 lingots de métal',rw('metal',500)],['3 Cryopods SCS',rw('scsCryo',3)],['1 selle de Spino',rw('spino')],['300 pâtes de ciment',rw('paste',300)],['200 cristaux',rw('crystal',200)],['50 éléments',rw('element',50)],['1 longue-vue',rw('spyglass')],['1 lance-roquettes',rw('rocket')],['1 selle de Rex',rw('rex')],['20 breuvages médicinaux',rw('heal',20)],['1 selle de Yutyrannus',rw('yuty')],['500 polymères',rw('polymer',500)],['100 éléments',rw('element',100)],['1 selle de Giganotosaure',rw('giga')],['25 gâteaux aux légumes sucrés',rw('cake',25)],['1 selle d’Argentavis',rw('argent')],['1 carabine à canon long',rw('rifle')],['1 000 polymères',rw('polymer',1000)],['1 gourde en polymère',rw('canteen')],['1 selle de Thérizinosaure',rw('theri')],['2 000 lingots de métal',rw('metal',2000)],['10 Cryopods SCS',rw('scsCryo',10)],['250 éléments',rw('element',250)],['1 selle de Dreadnoughtus',rw('dread')]
 ];
 const bt=(xp,title,...rewards)=>({xp,title,rewards});
 const TRACKS=[
@@ -111,7 +112,7 @@ const TRACKS=[
 
  {id:'supreme',name:'ARK Supreme',map:null,tiers:[bt(25,'20 narcotiques',rw('narcotic',20)),bt(75,'1 arbalète',rw('crossbow')),bt(150,'10 croquettes exceptionnelles',rw('kibble',10)),bt(275,'1 selle de Rex',rw('rex')),bt(425,'150 éléments',rw('element',150))]},
  {id:'anunnaki',name:'Anunnaki Ascended',map:null,tiers:[bt(25,'1 torche',rw('torch')),bt(75,'150 cristaux',rw('crystal',150)),bt(150,'1 selle de raptor',rw('raptor')),bt(275,'1 selle d’Argentavis',rw('argent')),bt(425,'1 selle de Giganotosaure',rw('giga'))]},
- {id:'descended',name:'ARK Descended',map:null,tiers:[bt(25,'5 breuvages médicinaux',rw('heal',5)),bt(75,'250 lingots de métal',rw('metal',250)),bt(150,'10 fondations en métal',rw('foundation',10)),bt(275,'3 Cryopods',rw('cryopod',3)),bt(425,'150 éléments',rw('element',150))]},
+ {id:'descended',name:'ARK Descended',map:null,tiers:[bt(25,'5 breuvages médicinaux',rw('heal',5)),bt(75,'250 lingots de métal',rw('metal',250)),bt(150,'10 fondations en métal',rw('foundation',10)),bt(275,'3 Cryopods SCS',rw('scsCryo',3)),bt(425,'150 éléments',rw('element',150))]},
  {id:'jurassic',name:'Jurassic Awakening',map:null,tiers:[bt(25,'20 viandes cuites',rw('meat',20)),bt(75,'1 pioche en métal',rw('pick')),bt(150,'1 gourde en polymère',rw('canteen')),bt(275,'1 plastron en fourrure',rw('fur')),bt(425,'1 selle de raptor',rw('raptor'))]}
 ];
 const parisDate=t=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date(t*1000)).filter(x=>x.type!=='literal').map(x=>[x.type,Number(x.value)]));
@@ -119,7 +120,7 @@ const giftKey=(...parts)=>'award-'+createHash('sha256').update(parts.join('|')).
 const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/’/g,"'").replace(/\s+/g,' ').trim();
 const knownSeasonReward=title=>{
  const key=normalize(title),items=[...ADVENT.map(([title,r])=>({title,rewards:[r]})),...TRACKS.flatMap(t=>t.tiers)];
- const x=items.find(r=>normalize(r.title)===key);
+ const x=items.find(r=>normalize(r.title)===key||normalize(r.title).replace(/cryopods scs$/,'cryopods')===key);
  return x?.rewards||null;
 };
 const requiredMaps=rs=>[...new Set(rs.map(x=>REWARDS[x.id]?.map).filter(Boolean))];
@@ -134,6 +135,8 @@ function validRewards(rewards){
     seen.add(x.id);out.push({id:x.id,quantity:x.quantity,quality:x.quality??0});
   }return requiredMaps(out).length>1?null:out;
 }
+const replaceCryos=rs=>Array.isArray(rs)?rs.map(r=>r?.id==='cryopod'?{...r,id:'scsCryo'}:r):rs;
+const scsTitle=title=>title.replace(/\bcryopods?\b(?:(?: classiques?| vides?))?(?! SCS)/gi,'Cryopods SCS');
 function itemDef(x){const r=REWARDS[x.id],name=r.name+' x'+x.quantity;
   if(x.id==='coins')return {type:'coins',amount:x.quantity,name:'coins',blob:''};
   const blob=x.quality>0?['I',r.cls,x.quantity,'1','0','0','','','','','',name,'',x.quality].join('|'):['S',r.cls,x.quantity,'100','0','0','','','','','',name,'0'].join('|');
@@ -154,7 +157,7 @@ export function clusterAdapter(env=process.env,call=rconRequest){
 async function safetyBackup(dir){
   if(!dir)return;
   const folder=join(dir,'coffre-backups');mkdirSync(folder,{recursive:true,mode:0o700});
-  const dst=join(folder,'pre-coffre-advent-recovery-v4.sqlite');if(existsSync(dst))return;
+  const dst=join(folder,'pre-coffre-scs-v5.sqlite');if(existsSync(dst))return;
   const tmp=dst+'.tmp';if(existsSync(tmp))unlinkSync(tmp);
   const source=new DatabaseSync(join(dir,'shop.sqlite'),{readOnly:true});
   try{await backup(source,tmp);chmodSync(tmp,0o600);const check=new DatabaseSync(tmp,{readOnly:true});try{if(check.prepare('PRAGMA quick_check').get().quick_check!=='ok')throw Error('backup integrity');}finally{check.close()}renameSync(tmp,dst);}
@@ -163,6 +166,8 @@ async function safetyBackup(dir){
 }
 export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapter(env),clock=NOW}){
   await safetyBackup(dir);
+  const scsMaps=new Set(String(env.CMD_COFFRE_SCS_MAPS||'ASTRAEOS,RAGNAROK,DRAGONTOPIA').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean));
+  const mapCompatible=(rs,id)=>cluster.maps.some(m=>m.id===id)&&requiredMaps(rs).every(m=>m===id)&&(!rs.some(r=>r.id==='scsCryo')||scsMaps.has(id));
   const mode=()=>env.CMD_COFFRE_MODE==='enabled';
   const founderSetting=String(env.CMD_FOUNDER_DISCORD_IDS||'');
   let founderTokens=founderSetting.split(/[\s,;]+/);
@@ -184,6 +189,31 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
   ]);
   // Process crash after reservation is never silently retried.
   await db.prepare("UPDATE cmd_coffre_claims SET status='verification_required',updated=? WHERE status='reserved'").bind(clock()).run();
+  // Before the service accepts requests, atomically migrate each unsent gift.
+  // Never rewrite sent, partially sent, uncertain or shared historical rewards.
+  async function migrateScsGifts(){
+    const candidates=(await db.prepare('SELECT * FROM cmd_coffre_gifts WHERE rewards LIKE ?').bind('%"cryopod"%').all()).results;
+    let available=0,pending=0,protectedCount=0;
+    for(const g of candidates){
+      const old=JSON.parse(g.rewards),legacy=old.find(r=>r.id==='cryopod');
+      if(!legacy)continue;
+      const rs=validRewards(replaceCryos(old));
+      if(!rs||(g.map&&!mapCompatible(rs,g.map))){protectedCount++;continue;}
+      const cs=(await db.prepare("SELECT * FROM cmd_coffre_claims WHERE gift=?").bind(g.id).all()).results;
+      const update=db.prepare("UPDATE cmd_coffre_gifts SET title=?,rewards=? WHERE id=? AND rewards=?").bind(scsTitle(g.title),JSON.stringify(rs),g.id,g.rewards);
+      if(!cs.length){available+=(await update.run()).meta.changes;continue;}
+      if(g.audience!=='one'||cs.length!==1||cs[0].status!=='awaiting_game_claim'||!mapCompatible(rs,cs[0].map)){protectedCount++;continue;}
+      const c=cs[0],mail=(await db.prepare("SELECT m.mail_id,m.state,b.claimed,b.item_blob,b.player FROM cmd_coffre_mail m LEFT JOIN mailbox b ON b.id=m.mail_id WHERE m.claim=? ORDER BY m.ordinal").bind(c.id).all()).results;
+      const legacyBlob=itemDef({...legacy,quantity:1}).blob;
+      const rows=mail.filter(m=>m.item_blob===legacyBlob);
+      if(!mail.length||mail.some(m=>m.state!=='pending'||m.claimed!==0||m.player!==c.player)||rows.length!==legacy.quantity){protectedCount++;continue;}
+      const replacement=itemDef({id:'scsCryo',quantity:1,quality:0});
+      await db.batch([update,...rows.map(m=>db.prepare("UPDATE mailbox SET item_name=?,item_blob=? WHERE id=? AND claimed=0 AND item_blob=?").bind(replacement.name,replacement.blob,m.mail_id,legacyBlob))]);
+      pending++;
+    }
+    console.log('CMD COFFRE SCS migration: available='+available+' pending='+pending+' protected='+protectedCount);
+  }
+  await migrateScsGifts();
   const link=async discordId=>{
     if(!DISCORD.test(discordId))return null;
     const r=await db.prepare(`SELECT d.player,COALESCE(a.name,d.name) AS name,a.coins, CASE WHEN v.discord_id IS NOT NULL THEN 'portal_code' ELSE 'shop_code' END AS source FROM discord_links d LEFT JOIN cmd_portal_verified_links v ON v.discord_id=d.discord_id AND v.player=d.player LEFT JOIN accounts a ON a.player=d.player WHERE d.discord_id=? AND (v.discord_id IS NOT NULL OR (length(trim(d.dname))>0 AND a.player IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM discord_links x WHERE lower(x.player)=lower(d.player) AND x.discord_id<>d.discord_id) AND NOT EXISTS(SELECT 1 FROM cmd_portal_verified_links x WHERE (x.discord_id=d.discord_id AND x.player<>d.player) OR (lower(x.player)=lower(d.player) AND x.discord_id<>d.discord_id))`).bind(discordId).first();
@@ -247,7 +277,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     async markDelivered(id,receipt){await db.prepare("UPDATE cmd_coffre_claims SET status='delivered',updated=?,receipt=? WHERE id=?").bind(clock(),asText(receipt,300),id).run();}
   };
   const delivery={
-    async isCompatible(gift,map){return (!gift.map||gift.map===map.id)&&!!validRewards(gift.rewards)&&requiredMaps(gift.rewards).every(id=>id===map.id)&&cluster.maps.some(m=>m.id===map.id);},
+    async isCompatible(gift,map){return (!gift.map||gift.map===map.id)&&!!validRewards(gift.rewards)&&mapCompatible(gift.rewards,map.id);},
     async send({gift,playerId,map,idempotencyKey:id}){
       const t=clock(),st=[];
       const reservation=await db.prepare("SELECT id FROM cmd_coffre_claims WHERE id=? AND player=? AND map=? AND status='reserved'").bind(id,playerId,map.id).first();
@@ -287,7 +317,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     const tracks=cluster.maps.map(m=>{
       const track=definitions.find(t=>t.map===m.id)||{id:'classic-'+m.id,name:m.name+' · Classique',map:m.id,tiers:TRACKS[0].tiers};
       const xp=15*Number(earned.find(x=>x.map===m.id)?.n||0)+Number(added.find(x=>x.map===m.id)?.xp||0);
-      return {id:track.id,name:track.name,map:m.id,xp,enabled:true,tiers:track.tiers.map(tier=>({xp:tier.xp,title:tier.title,rewards:showRewards(tier.rewards),claimed:awards.some(x=>x.program==='battle'&&x.award_key===m.id+':'+track.id+':'+tier.xp),available:xp>=tier.xp}))}
+      return {id:track.id,name:track.name,map:m.id,xp,enabled:true,tiers:track.tiers.map(tier=>({xp:tier.xp,title:tier.title,rewards:showRewards(tier.rewards),claimed:awards.some(x=>x.program==='battle'&&x.award_key===m.id+':'+track.id+':'+tier.xp),available:xp>=tier.xp&&mapCompatible(tier.rewards,m.id)}))}
     });
     const pending=(await db.prepare("SELECT id,title,reward_id,created FROM cmd_coffre_season_imports WHERE player=? AND gift='' ORDER BY created DESC LIMIT 100").bind(player).all()).results;
     const n=await db.prepare("SELECT count(*) n FROM cmd_coffre_gifts g WHERE (g.audience='all' OR g.recipient=?) AND g.starts<=? AND (g.expires=0 OR g.expires>?) AND NOT EXISTS(SELECT 1 FROM cmd_coffre_claims c WHERE c.player=? AND c.gift=g.id)").bind(player,t,t,player).first();
@@ -333,10 +363,10 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     if(!row)return error('Contrôle manuel requis',409);
     if(!row.gift){
       const config=await db.prepare("SELECT rewards FROM cmd_coffre_season_catalog WHERE guild=? AND reward_id=?").bind(guild,rewardId).first();
-      const rs=validRewards(config?JSON.parse(config.rewards):knownSeasonReward(row.title));
-      if(!rs)return result({ok:true,status:'pending_catalog'});
+      const rs=validRewards(replaceCryos(config?JSON.parse(config.rewards):knownSeasonReward(row.title)));
+      if(!rs||!cluster.maps.some(m=>mapCompatible(rs,m.id)))return result({ok:true,status:'pending_catalog'});
       await db.batch([
-        db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,'Season Pass - '+row.title,JSON.stringify(rs),'one',user.player,requiredMaps(rs)[0]||'',t,0,t,'season-bridge'),
+        db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,'Season Pass - '+(rs.some(r=>r.id==='scsCryo')?scsTitle(row.title):row.title),JSON.stringify(rs),'one',user.player,requiredMaps(rs)[0]||'',t,0,t,'season-bridge'),
         db.prepare("UPDATE cmd_coffre_season_imports SET gift=? WHERE id=? AND gift=''").bind(id,id)
       ]);
       console.log('CMD COFFRE season entitlement imported');
@@ -345,19 +375,19 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     return result({ok:true,status:claim?.status==='delivered'?'delivered':claim?.status||'in_coffre'});
   }
   async function seasonMap(actor,b){
-    const guild=String(env.CMD_SEASON_GUILD_ID||''),rewardId=b.rewardId,rs=validRewards(b.rewards);
+    const guild=String(env.CMD_SEASON_GUILD_ID||''),rewardId=b.rewardId,rs=validRewards(replaceCryos(b.rewards));
     if(!DISCORD.test(guild)||!Number.isSafeInteger(rewardId)||rewardId<1||!rs)return error('Configuration invalide');
     if(!await db.prepare("SELECT 1 AS found FROM cmd_coffre_season_imports WHERE guild=? AND reward_id=?").bind(guild,rewardId).first())return error('Récompense de saison inconnue',404);
     await db.prepare("INSERT INTO cmd_coffre_season_catalog(guild,reward_id,rewards,actor,updated) VALUES(?,?,?,?,?) ON CONFLICT(guild,reward_id) DO UPDATE SET rewards=excluded.rewards,actor=excluded.actor,updated=excluded.updated").bind(guild,rewardId,JSON.stringify(rs),actor,clock()).run();
     return result({ok:true});
   }
   async function createGift(actor,body){
-    const rewards=validRewards(body.rewards),title=asText(body.title,100),now=clock();
+    const rewards=validRewards(replaceCryos(body.rewards)),title=rewards?.some(r=>r.id==='scsCryo')?scsTitle(asText(body.title,100)):asText(body.title,100),now=clock();
     const starts=body.starts===undefined?now:Number(body.starts),expires=body.expires===undefined?0:Number(body.expires);
     if(!rewards||!title||!Number.isSafeInteger(starts)||starts<now-60||!Number.isSafeInteger(expires)||expires<0||(expires&&expires<=starts))return error('Cadeau ou dates invalides');
     let recipient='',audience=body.audience==='all'?'all':'one';
     if(audience==='one'){const user=await link(String(body.targetDiscordId||''));if(!user)return error('Compte destinataire non lié',404);recipient=user.player;}
-    const required=requiredMaps(rewards)[0]||'',map=String(body.map||required);if(required&&map!==required)return error('Récompense réservée à '+required);if(map&&!cluster.maps.some(x=>x.id===map))return error('Carte inconnue');
+    const required=requiredMaps(rewards)[0]||'',map=String(body.map||required);if(required&&map!==required)return error('Récompense réservée à '+required);if(map&&!cluster.maps.some(x=>x.id===map))return error('Carte inconnue');if(!cluster.maps.some(m=>(!map||m.id===map)&&mapCompatible(rewards,m.id)))return error('Aucune carte compatible avec cette récompense');
     const id=randomUUID();
     await db.prepare("INSERT INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,title,JSON.stringify(rewards),audience,recipient,map,starts,expires,now,actor).run();
     return result({ok:true,id,title,rewards:showRewards(rewards),starts,expires,audience});
@@ -372,6 +402,11 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     if(!loc.complete||loc.matches.length!==1||loc.matches[0].id!=='ASTRAEOS')return false;
     const id=await createTest(actor,user.player);
     if(env.CMD_COFFRE_MOD_TEST==='1'){const testId='test-omega-'+createHash('sha256').update(user.player).digest('hex').slice(0,24),t=clock();await db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(testId,'Test Omega - 1 essence Basic',JSON.stringify([rw('omegaBasic')]),'one',user.player,'ASTRAEOS',t,0,t,actor).run();}
+    if(env.CMD_COFFRE_SCS_TEST==='1'&&scsMaps.has('ASTRAEOS')){
+      const testId='test-scs-'+createHash('sha256').update(user.player).digest('hex').slice(0,24),t=clock();
+      await db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(testId,'Test SCS - 1 Cryopod SCS',JSON.stringify([rw('scsCryo')]),'one',user.player,'ASTRAEOS',t,0,t,actor).run();
+      console.log('CMD COFFRE SCS pilot ensured on ASTRAEOS');
+    }
     console.log('CMD COFFRE targeted pilot gift ensured on ASTRAEOS');
     return Boolean(id);
   }
@@ -419,7 +454,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
       const gifts=(await db.prepare("SELECT id,title,audience,recipient,map,starts,expires,created,rewards FROM cmd_coffre_gifts ORDER BY created DESC LIMIT 100").all()).results.map(g=>({...g,recipient:undefined,rewards:showRewards(JSON.parse(g.rewards))}));
       const claims=(await db.prepare("SELECT c.id,c.gift,c.map,c.status,c.updated,c.receipt,g.title,(SELECT count(*) FROM cmd_coffre_mail m WHERE m.claim=c.id) total,(SELECT count(*) FROM cmd_coffre_mail m WHERE m.claim=c.id AND m.state='sent') sent FROM cmd_coffre_claims c JOIN cmd_coffre_gifts g ON g.id=c.gift ORDER BY c.updated DESC LIMIT 100").all()).results;
       const seasonPending=(await db.prepare("SELECT reward_id,title,count(*) n FROM cmd_coffre_season_imports WHERE gift='' GROUP BY reward_id,title ORDER BY reward_id LIMIT 100").all()).results;
-      return result({ok:true,gifts,claims,seasonPending,maps:cluster.maps,catalog:Object.entries(REWARDS).filter(([id])=>ENABLED.has(id)).map(([id,r])=>({id,name:r.name,category:r.category||'Monnaie',map:r.map||''}))});
+      return result({ok:true,gifts,claims,seasonPending,maps:cluster.maps,catalog:Object.entries(REWARDS).filter(([id])=>ENABLED.has(id)&&id!=='cryopod').map(([id,r])=>({id,name:r.name,category:r.category||'Monnaie',map:r.map||''}))});
     }
     if(route==='create'){if(!admin)return error('Permission fondateur requise',403);return createGift(actor,b);}
     if(route==='program-xp'){if(!admin)return error('Permission fondateur requise',403);return programXp(actor,b);}

@@ -200,3 +200,51 @@ test('operator-authorized legacy Advent recovery: exact verified target, 24 gift
  assert.equal(await db.prepare("SELECT count(*) n FROM mailbox").first('n'),count);
  }finally{db.close()}
 });
+test('SCS migration: unclaimed and entirely unsent mail, immutable delivered receipt, all three current maps',async()=>{
+ const db=new SQLiteD1(':memory:'),key='k'.repeat(40),player='3'.repeat(32),discordId='823456789012345678',now=Date.parse('2026-12-25T10:00:00Z')/1000;
+ let map='ASTRAEOS';
+ const cluster={maps:['ASTRAEOS','RAGNAROK','DRAGONTOPIA','FUTURE'].map(id=>({id,name:id})),findOnlinePlayer:async()=>({complete:true,matches:[{id:map}]}),mapFromServer:s=>s};
+ const env={PORTAL_KEY:key,CMD_COFFRE_MODE:'enabled',CMD_FOUNDER_DISCORD_IDS:discordId};
+ try{
+ const w=(await import('../worker.mjs?scs-migration')).default;
+ await w.fetch(new Request('http://localhost/ping',{headers:{'X-Shop-Key':key}}),{DB:db,SHOP_KEY:key});
+ await createPortalAccount({db,key,cluster}).init();
+ await db.prepare('INSERT INTO accounts(player,name,coins,updated) VALUES(?,?,?,?)').bind(player,'SCS test',50,1).run();
+ await db.prepare('INSERT INTO discord_links(discord_id,player,name,dname,created) VALUES(?,?,?,?,?)').bind(discordId,player,'SCS test','Verified',1).run();
+ let coffre=await createCoffre({db,env,cluster,clock:()=>now});
+ const call=async(route,body={})=>(await coffre.handle(new Request('http://localhost/api/portal/coffre/'+route,{method:'POST',headers:{Authorization:'Bearer '+key},body:JSON.stringify({discordId,...body})}))).json();
+ for(const [id,q] of [['legacy-available',3],['legacy-pending',2],['legacy-delivered',1],['legacy-uncertain',1]]){
+  await db.prepare("INSERT INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,'one',?,'',?,0,?,'legacy')").bind(id,q+' Cryopods',JSON.stringify([{id:'cryopod',quantity:q,quality:0}]),player,now,now).run();
+ }
+ for(const giftId of ['legacy-pending','legacy-delivered','legacy-uncertain'])assert.equal((await call('redeem',{giftId})).status,'awaiting_game_claim');
+ const mailId=async g=>db.prepare("SELECT m.mail_id FROM cmd_coffre_mail m JOIN cmd_coffre_claims c ON c.id=m.claim WHERE c.gift=? ORDER BY m.ordinal LIMIT 1").bind(g).first('mail_id');
+ for(const g of ['legacy-delivered','legacy-uncertain'])assert.match(await (await coffre.gameClaim(Buffer.from(await mailId(g)+'|'+player+'|ASTRAEOS|one'))).text(),/WeaponEmptyCryopod/);
+ const delivered=(await call('list')).history.find(x=>x.gift==='legacy-delivered');
+ assert.equal((await call('confirm',{claimId:delivered.id,received:true})).status,'delivered');
+ const n=await db.prepare("SELECT count(*) n FROM mailbox").first('n');
+ coffre=await createCoffre({db,env,cluster,clock:()=>now});
+ let v=await call('list');
+ assert.equal(v.available.find(g=>g.id==='legacy-available').rewards[0].id,'scsCryo');
+ assert.equal(v.history.find(g=>g.gift==='legacy-pending').rewards[0].id,'scsCryo');
+ assert.equal(v.history.find(g=>g.gift==='legacy-delivered').rewards[0].id,'cryopod');
+ assert.equal(v.history.find(g=>g.gift==='legacy-uncertain').rewards[0].id,'cryopod');
+ assert.equal(await db.prepare("SELECT count(*) n FROM mailbox").first('n'),n);
+ assert.match(await (await coffre.gameClaim(Buffer.from(await mailId('legacy-pending')+'|'+player+'|ASTRAEOS|two'))).text(),/\/SCS\/SCSCryopod\/PrimalItem_SCSCollection\.PrimalItem_SCSCollection_C/);
+ assert.equal((await call('programs')).advent[1].rewards[0].id,'scsCryo');
+ assert.equal((await call('programs')).advent[21].rewards[0].quantity,10);
+ assert.equal((await call('admin')).catalog.some(r=>r.id==='cryopod'),false);
+ map='FUTURE';
+ assert.equal((await call('redeem',{giftId:'legacy-available'})).status,'incompatible');
+ for(const m of ['ASTRAEOS','RAGNAROK','DRAGONTOPIA']){
+  map=m;
+  const g=await call('create',{title:'Cryopod classique',targetDiscordId:discordId,rewards:[{id:'cryopod',quantity:1}]});
+  assert.equal(g.rewards[0].id,'scsCryo');
+  assert.equal((await call('redeem',{giftId:g.id})).status,'awaiting_game_claim');
+  assert.match(await (await coffre.gameClaim(Buffer.from(await mailId(g.id)+'|'+player+'|'+m+'|scs'))).text(),/PrimalItem_SCSCollection_C/);
+  assert.equal((await call('redeem',{giftId:g.id})).status,'unavailable');
+ }
+ coffre=await createCoffre({db,env,cluster,clock:()=>now});
+ assert.equal((await call('list')).history.find(g=>g.gift==='legacy-delivered').status,'delivered');
+ assert.equal(await db.prepare("SELECT coins FROM accounts WHERE player=?").bind(player).first('coins'),50);
+ }finally{db.close()}
+});

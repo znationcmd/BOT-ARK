@@ -74,7 +74,8 @@
       "id": "ragnarok",
       "name": "Ragnarok",
       "mods": [
-        "Primal Chaos"
+        "Primal Chaos",
+        "SCS"
       ],
       "allowedCategories": [
         "resources",
@@ -232,7 +233,8 @@
       "price": 1500,
       "maps": [
         "astraeos",
-        "dragontopia"
+        "dragontopia",
+        "ragnarok"
       ],
       "enabled": false,
       "delivery": {
