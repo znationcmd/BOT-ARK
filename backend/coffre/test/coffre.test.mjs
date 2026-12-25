@@ -50,3 +50,29 @@ test('persistent chest: authorization, offline, atomic reservation, map, duplica
  assert.match(await claim('DRAGONTOPIA'),/^ERR\|CLAIMED/);
  }finally{db.close();rmSync(dir,{recursive:true,force:true})}
 });
+test('reuse an existing native code link; reject unverified, duplicate, or conflicting links',async()=>{
+ const db=new SQLiteD1(':memory:'),key='k'.repeat(40),player='b'.repeat(32),otherPlayer='c'.repeat(32),discordId='223456789012345678',other='223456789012345679';
+ const cluster={maps:[],findOnlinePlayer:async()=>({complete:true,matches:[]})};
+ const api=(method,route,actor=discordId)=>method.handle(new Request('http://localhost/api/portal/'+route,{method:'POST',headers:{Authorization:'Bearer '+key},body:JSON.stringify({discordId:actor})}));
+ try {
+ const freshWorker=(await import('../worker.mjs?native-link-test')).default;
+ await freshWorker.fetch(new Request('http://localhost/ping',{headers:{'X-Shop-Key':key}}),{DB:db,SHOP_KEY:key});
+ const portal=createPortalAccount({db,key,cluster});await portal.init();
+ const coffre=await createCoffre({db,env:{PORTAL_KEY:key,CMD_COFFRE_MODE:'enabled'},cluster});
+ assert.equal((await api(coffre,'coffre/list')).status,409);
+ await db.prepare('INSERT INTO accounts(player,name,coins,updated) VALUES(?,?,?,?)').bind(player,'Native',50,1).run();
+ await db.prepare('INSERT INTO discord_links(discord_id,player,name,dname,created) VALUES(?,?,?,?,?)').bind(discordId,player,'Native','',1).run();
+ assert.equal((await api(coffre,'coffre/list')).status,409);
+ assert.equal((await (await api(portal,'account')).json()).ark,null);
+ await db.prepare('UPDATE discord_links SET dname=? WHERE discord_id=?').bind('Existing code link',discordId).run();
+ const list=await api(coffre,'coffre/list');assert.equal(list.status,200);assert.equal((await list.json()).coins,50);
+ const account=await (await api(portal,'account')).json();assert.equal(account.ark.verified,true);assert.equal(account.ark.source,'shop_code');
+ await db.prepare('INSERT INTO discord_links(discord_id,player,name,dname,created) VALUES(?,?,?,?,?)').bind(other,player.toUpperCase(),'Duplicate','Duplicate',1).run();
+ assert.equal((await api(coffre,'coffre/list')).status,409);
+ assert.equal((await (await api(portal,'account')).json()).ark,null);
+ await db.prepare('DELETE FROM discord_links WHERE discord_id=?').bind(other).run();
+ await db.prepare('INSERT INTO cmd_portal_verified_links(discord_id,player,name,verified_at) VALUES(?,?,?,?)').bind(discordId,otherPlayer,'Stale',1).run();
+ assert.equal((await api(coffre,'coffre/list')).status,409);
+ assert.equal((await (await api(portal,'account')).json()).ark,null);
+ }finally{db.close()}
+});

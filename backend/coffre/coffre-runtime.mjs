@@ -87,7 +87,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
   await db.prepare("UPDATE cmd_coffre_claims SET status='verification_required',updated=? WHERE status='reserved'").bind(clock()).run();
   const link=async discordId=>{
     if(!DISCORD.test(discordId))return null;
-    const r=await db.prepare(`SELECT v.player,COALESCE(a.name,v.name) AS name,a.coins FROM cmd_portal_verified_links v JOIN discord_links d ON d.discord_id=v.discord_id AND d.player=v.player LEFT JOIN accounts a ON a.player=v.player WHERE v.discord_id=? AND NOT EXISTS(SELECT 1 FROM discord_links x WHERE x.player=v.player AND x.discord_id<>v.discord_id)`).bind(discordId).first();
+    const r=await db.prepare(`SELECT d.player,COALESCE(a.name,d.name) AS name,a.coins, CASE WHEN v.discord_id IS NOT NULL THEN 'portal_code' ELSE 'shop_code' END AS source FROM discord_links d LEFT JOIN cmd_portal_verified_links v ON v.discord_id=d.discord_id AND v.player=d.player LEFT JOIN accounts a ON a.player=d.player WHERE d.discord_id=? AND (v.discord_id IS NOT NULL OR (length(trim(d.dname))>0 AND a.player IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM discord_links x WHERE lower(x.player)=lower(d.player) AND x.discord_id<>d.discord_id) AND NOT EXISTS(SELECT 1 FROM cmd_portal_verified_links x WHERE (x.discord_id=d.discord_id AND x.player<>d.player) OR (lower(x.player)=lower(d.player) AND x.discord_id<>d.discord_id))`).bind(discordId).first();
     return r&&EOS.test(r.player)?r:null;
   };
   const decode=g=>({...g,rewards:JSON.parse(g.rewards)});
@@ -184,7 +184,13 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     }
     if(route==='create'){if(!admin)return error('Permission fondateur requise',403);return createGift(actor,b);}
     if(route==='admin-confirm'){if(!admin||b.verified!==true)return error('Vérification manuelle requise',403);return confirm(String(b.claimId||''),actor,null,true);}
-    const user=await link(actor);if(!user)return error('Lie ton compte ARK avec le code à six caractères.',409);
+    const user=await link(actor);
+    if(!user){
+      const native=await db.prepare('SELECT 1 AS found FROM discord_links WHERE discord_id=?').bind(actor).first();
+      if(route==='list')console.log('CMD COFFRE link check: '+(native?'native link needs verification or has conflict':'no native link for authenticated Discord'));
+      return error(native?'Liaison ARK présente mais non confirmée ou conflictuelle. Vérifie ton personnage dans Mes comptes liés.':'Discord connecté. Aucun personnage ARK lié à ce compte. Dans Mes comptes liés, valide le code à six caractères du jeu.',409);
+    }
+    if(route==='list')console.log('CMD COFFRE link check: verified '+user.source);
     if(route==='list'){
       // Map is obtained live by RCON; never trust the cached game heartbeat as proof.
       const loc=await cluster.findOnlinePlayer(user.player);
