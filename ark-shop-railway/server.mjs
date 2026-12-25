@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import worker from './worker.mjs';
@@ -19,13 +20,32 @@ class D1Statement {
 }
 const DB={prepare(sql){return new D1Statement(sql);},async batch(stmts){db.exec('BEGIN IMMEDIATE');try{const results=[];for(const s of stmts)results.push(await s.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}},async exec(sql){db.exec(sql);return {success:true};}};
 const env={...process.env,DB};
+const shopKey=process.env.SHOP_KEY||'';
+const legacyPin=process.env.ASTRAEOS_SHOP_PIN||'';
+const legacyIP=process.env.ASTRAEOS_SHOP_IP||'';
+const legacyHost=process.env.ASTRAEOS_SHOP_PUBLIC_HOST||'';
+let pinWindow=0,pinFailures=0;
+function legacyAuthorized(url,headers){
+ if(!/^\\d{6}$/.test(legacyPin)||!legacyIP||!legacyHost)return false;
+ const route=url.split('?')[0].replace(/\\/+$/,'')||'/';
+ if(route==='/api'||route.startsWith('/api/')||route==='/bot'||route.startsWith('/bot/')||route==='/discord'||route.startsWith('/discord/')||route==='/admin/cmd'||route==='/admin/minprice/import')return false;
+ if(headers.get('x-real-ip')!==legacyIP||headers.get('x-forwarded-host')!==legacyHost||headers.get('x-forwarded-proto')!=='https'||!/^ARKAscended\\//.test(headers.get('user-agent')||''))return false;
+ const t=Date.now();if(t-pinWindow>=60000){pinWindow=t;pinFailures=0;}
+ if(pinFailures>=12)return false;
+ const a=Buffer.from(headers.get('x-shop-key')||''),b=Buffer.from(legacyPin);
+ if(a.length!==b.length||!timingSafeEqual(a,b)){pinFailures++;return false;}
+ return true;
+}
 const port=Number(process.env.PORT||8080);
 const server=createServer(async(req,res)=>{
  try{
   if(req.url==='/healthz'){res.writeHead(200,{'content-type':'text/plain'});res.end('OK');return;}
   const chunks=[];for await(const chunk of req){chunks.push(chunk);if(chunks.reduce((n,x)=>n+x.length,0)>5_000_000)throw Error('Request too large');}
   const host=req.headers.host||'localhost';
-  const request=new Request('http://'+host+req.url,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(chunks)});
+  const headers=new Headers();
+  for(const [k,v] of Object.entries(req.headers))if(v!==undefined)headers.set(k,Array.isArray(v)?v.join(', '):v);
+  if(headers.get('x-shop-key')!==shopKey && legacyAuthorized(req.url,headers))headers.set('x-shop-key',shopKey);
+  const request=new Request('http://'+host+req.url,{method:req.method,headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(chunks)});
   const response=await worker.fetch(request,env,{waitUntil(p){Promise.resolve(p).catch(console.error);}});
   res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
  }catch(e){console.error(e);res.writeHead(500);res.end('ERR|SERVER|'+String(e.message).slice(0,200));}
