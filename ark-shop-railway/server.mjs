@@ -26,10 +26,10 @@ const legacyIP=process.env.ASTRAEOS_SHOP_IP||'';
 const legacyHost=process.env.ASTRAEOS_SHOP_PUBLIC_HOST||'';
 let pinWindow=0,pinFailures=0;
 function legacyAuthorized(url,headers){
- if(!/^\\d{6}$/.test(legacyPin)||!legacyIP||!legacyHost)return false;
- const route=url.split('?')[0].replace(/\\/+$/,'')||'/';
+ if(!/^\d{6}$/.test(legacyPin)||!legacyIP||!legacyHost)return false;
+ const route=url.split('?')[0].replace(/\/+$/,'')||'/';
  if(route==='/api'||route.startsWith('/api/')||route==='/bot'||route.startsWith('/bot/')||route==='/discord'||route.startsWith('/discord/')||route==='/admin/cmd'||route==='/admin/minprice/import')return false;
- if(headers.get('x-real-ip')!==legacyIP||headers.get('x-forwarded-host')!==legacyHost||headers.get('x-forwarded-proto')!=='https'||!/^ARKAscended\\//.test(headers.get('user-agent')||''))return false;
+ if(headers.get('x-real-ip')!==legacyIP||headers.get('x-forwarded-host')!==legacyHost||headers.get('x-forwarded-proto')!=='https'||!/^ARKAscended\//.test(headers.get('user-agent')||''))return false;
  const t=Date.now();if(t-pinWindow>=60000){pinWindow=t;pinFailures=0;}
  if(pinFailures>=12)return false;
  const a=Buffer.from(headers.get('x-shop-key')||''),b=Buffer.from(legacyPin);
