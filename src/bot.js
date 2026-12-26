@@ -13,7 +13,7 @@ function commands(){const b=name=>new SlashCommandBuilder().setName(name).setDMP
  desc(b('dashboard'),'connectDiscord'),desc(b('quetes'),'quests'),desc(b('pass'),'pass'),desc(b('classement'),'leaderboard'),desc(b('ia'),'assistant'),desc(b('aide'),'guide'),desc(b('saison'),'seasonCurrent'),
  desc(b('quete'),'submitProof').addIntegerOption(o=>desc(o.setName('id').setRequired(true),'quests')).addStringOption(o=>desc(o.setName('preuve').setRequired(true).setMaxLength(2000),'proof')),
  b('lier').setDescription('Associer un personnage ARK connecté à ton compte Discord')
- .addStringOption(o=>o.setName('carte').setDescription('Carte actuelle').setRequired(true).addChoices({name:'Dragontopia',value:'DRAGONTOPIA'},{name:'Astraeos',value:'ASTRAEOS'}))
+ .addStringOption(o=>o.setName('carte').setDescription('Carte actuelle').setRequired(true).addChoices({name:'Dragontopia',value:'DRAGONTOPIA'},{name:'Astraeos',value:'ASTRAEOS'},{name:'Ragnarok',value:'RAGNAROK'}))
  .addStringOption(o=>o.setName('plateforme').setDescription('Plateforme de jeu').setRequired(true).addChoices({name:'PSN',value:'PlayStation'},{name:'Xbox',value:'Xbox'},{name:'Steam',value:'PC'}))
  .addStringOption(o=>o.setName('nom').setDescription('Nom exact dans la liste des joueurs connectés').setRequired(true).setMaxLength(100)),
  b('confirmerark').setDescription('Valider la liaison avec le code reçu en jeu')

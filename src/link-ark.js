@@ -27,7 +27,7 @@ function linker(env=process.env,call=request,now=Date.now){
       return 'Compte déjà lié. Contacte le staff pour un changement.';
     }
     const {map,platform,name}=options;
-    if(!['DRAGONTOPIA','ASTRAEOS'].includes(map) || !['PC','Xbox','PlayStation'].includes(platform) || !name?.trim()) return failure;
+    if(!['DRAGONTOPIA','ASTRAEOS','RAGNAROK'].includes(map) || !['PC','Xbox','PlayStation'].includes(platform) || !name?.trim()) return failure;
     const key='RCON_'+map+'_';
     const server={host:env[key+'HOST'],port:Number(env[key+'PORT']),password:env[key+'PASSWORD']||env.RCON_PASSWORD};
     if(!server.host || !server.port || !server.password) return disabled;

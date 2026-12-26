@@ -24,3 +24,17 @@ test('refuse homonymes, autre serveur, expiration et 3 échecs',async()=>{
  await f.finish();assert.equal(f.writes.length,0);
  }
 });
+test('Ragnarok utilise son RCON et conserve le code CMD de 8 chiffres',async()=>{
+ let code, writes=[];
+ const db={one:async(sql,args)=>{if(sql.startsWith('UPDATE'))writes.push(args);return {verified:false}}};
+ const link=linker({RCON_GUILD_ID:'g',RCON_RAGNAROK_HOST:'ragnarok-test',RCON_RAGNAROK_PORT:'11270',RCON_PASSWORD:'dummy'},async(server,cmd)=>{
+   assert.equal(server.host,'ragnarok-test');
+   if(cmd==='ListPlayers')return line;
+   code=cmd.match(/confirmerark (\d{8})/)[1];
+   return '';
+ });
+ assert.match(await link(db,'g','123',{map:'RAGNAROK',platform:'Xbox',name:'Astrid'}),/Regarde tes messages/);
+ assert.equal(code.length,8);
+ assert.match(await link(db,'g','123',{code}),/Personnage ARK associé/);
+ assert.deepEqual(writes,[['g','123',eos,'Xbox']]);
+});
