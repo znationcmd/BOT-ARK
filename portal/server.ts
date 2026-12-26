@@ -105,9 +105,9 @@ const portalAdventCard = basicHomepage.match(/<section class="festive-callout">[
 const mobileNavLinks = basicHomepage.match(/<nav aria-label="Navigation principale">([\s\S]*?)<\/nav>/)?.[1] || "";
 const mobileMenu = '<details class="portal-mobile-menu"><summary>Menu</summary><nav aria-label="Menu mobile">'+mobileNavLinks+'<a href="/bibliotheque">Bibliothèque</a></nav></details>';
 assets["/cmd-oauth-guard.js"]=["text/javascript; charset=utf-8",Buffer.from(`(()=>{document.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');if(!a)return;let u;try{u=new URL(a.href,location.href)}catch{return}const target=(u.pathname+u.search).toLowerCase();if((u.hostname==='bot-ark-production.up.railway.app'&&(/auth|discord|login|account|compte/.test(target)))||(/discord/.test(target)&&/login|auth|oauth/.test(target)&&u.origin!==location.origin&&u.hostname!=='discord.com')){e.preventDefault();e.stopImmediatePropagation();location.assign('/auth/discord-account')}},true)})();`).toString("base64")];
-assets["/cmd-version.js"]=["text/javascript; charset=utf-8",Buffer.from(`(()=>{const version='20261223-durable-ark-link';const key='cmd_ark_pwa_version';try{const old=localStorage.getItem(key);if(old!==version){localStorage.setItem(key,version);if(old){location.replace(location.pathname+'?app_update='+encodeURIComponent(version)+location.hash);return}}}catch{}if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.update()))).catch(()=>{})}})();`).toString("base64")];
+assets["/cmd-version.js"]=["text/javascript; charset=utf-8",Buffer.from(`(()=>{const version='20261226-market-tribes-v1';const key='cmd_ark_pwa_version';try{const old=localStorage.getItem(key);if(old!==version){localStorage.setItem(key,version);if(old){location.replace(location.pathname+'?app_update='+encodeURIComponent(version)+location.hash);return}}}catch{}if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.update()))).catch(()=>{})}})();`).toString("base64")];
 assets["/cmd-account-links.js"]=["text/javascript; charset=utf-8",Buffer.from(`(()=>{document.addEventListener('click',e=>{const a=e.target.closest?.('a,button');if(!a)return;const label=(a.textContent||'').trim().toLowerCase();const href=a.getAttribute('href')||'';if((href==='#compte-ark'||href==='#compte'||(label.includes('mon compte')&&!label.includes('discord')))&&!a.closest('#compte-ark')){e.preventDefault();e.stopImmediatePropagation();location.assign('/mon-compte')}},true)})();`).toString("base64")];
-const homepage = basicHomepage.replace("</head>",'<script defer src="/cmd-account-links.js?v=3"></script></head>').replace("</head>",'<script defer src="/cmd-account.js?v=20261219-cmd-account-refresh"></script><script defer src="/cmd-version.js?v=20261219-cmd-account-refresh"></script><script defer src="/cmd-oauth-guard.js?v=1"></script></head>').replace("</header>",mobileMenu+"</header>").replace(portalAdventCard, "").replace('<div class="content">',portalHomePanels.replace('<div class="portal-event-grid">','<details><summary>Voir les horaires et les événements</summary><div class="portal-event-grid">').replace(/(<article><p class="eyebrow">SHINY[\s\S]*?<\/article>\s*<\/div>)/,'$1</details>').replace('<nav class="portal-shortcuts"',portalAdventCard+'<nav class="portal-shortcuts"')+'<div class="content">').replace("</head>",'<link rel="stylesheet" href="/portal-dashboard.css?v=1"><link rel="stylesheet" href="/pass-vertical.css?v=3"><script defer src="/portal-dashboard.js?v=3"></script></head>');
+const homepage = basicHomepage.replace("</head>",'<script defer src="/cmd-account-links.js?v=3"></script></head>').replace("</head>",'<script defer src="/cmd-account.js?v=20261219-cmd-account-refresh"></script><script defer src="/cmd-version.js?v=20261226-market-tribes-v1"></script><script defer src="/cmd-oauth-guard.js?v=1"></script></head>').replace("</header>",mobileMenu+"</header>").replace(portalAdventCard, "").replace('<div class="content">',portalHomePanels.replace('<div class="portal-event-grid">','<details><summary>Voir les horaires et les événements</summary><div class="portal-event-grid">').replace(/(<article><p class="eyebrow">SHINY[\s\S]*?<\/article>\s*<\/div>)/,'$1</details>').replace('<nav class="portal-shortcuts"',portalAdventCard+'<nav class="portal-shortcuts"')+'<div class="content">').replace("</head>",'<link rel="stylesheet" href="/portal-dashboard.css?v=1"><link rel="stylesheet" href="/pass-vertical.css?v=3"><script defer src="/portal-dashboard.js?v=3"></script></head>');
 assets["/index.html"][1] = Buffer.from(homepage.replace("</head>",completeThemeLink+mobileLink+'<link rel="stylesheet" href="/portal-views.css?v=1">'+"</head>").replace(/app\.js\?v=[0-9a-f]{16}/, "app.js?v=20261219-pass-par-ligne").replace("</head>", neonLink+"</head>").replace(/(<meta name="theme-color" content=")[^"]+/, "$1#211133").replace("</nav>", '<a href="/bibliotheque">Bibliothèque</a></nav>').replace(/data-release="[^"]+"/, 'data-release="20261219-rubriques"')).toString("base64");
 
 
@@ -145,9 +145,30 @@ assets["/index.html"][1]=Buffer.from(Buffer.from(assets["/index.html"][1],"base6
   .replace("<h3>Ragnarok</h3>","<h3>Ragnarok · Primal Chaos</h3>")
   .replace("<h3>Dragontopia</h3>","<h3>Dragontopia · Classique</h3>")
   .replace(/<small data-detail>31\.214\.217\.100:5760 · RCON à configurer<\/small>/,"<small data-detail>Vérification en cours</small>")).toString("base64");
+assets["/index.html"][1]=Buffer.from(Buffer.from(assets["/index.html"][1],"base64").toString("utf8").replace('<div class="portal-dashboard">','<div class="portal-dashboard"><section style="padding:18px;border:1px solid #9777b5;border-radius:16px;background:#231536"><a href="/marche" style="color:#c6ff6a;font-weight:800;font-size:1.15rem;">🛒 SHOP &amp; AUCTIONS · MA BASE</a></section>')).toString("base64");
 Bun.serve({
   port: Number(Bun.env.PORT || 8080),
   async fetch(request) {
+    const marketPath=new URL(request.url).pathname;
+    if(marketPath==="/marche"||marketPath==="/marche/"){
+      if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405});
+      return new Response(request.method==="HEAD"?null:Bun.file(new URL("./market.html",import.meta.url)),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+    }
+    if(marketPath==="/api/cmd-market"||marketPath==="/api/cmd-tribe"){
+      const user=portalUser(request);if(!user)return accountJson({ok:false,error:"Connecte ton Discord sur le portail."},401);
+      if(request.method!=="POST")return accountJson({ok:false,error:"Méthode refusée"},405);
+      if(request.headers.get("origin")!==PUBLIC_PORTAL_ORIGIN)return accountJson({ok:false,error:"Origine invalide"},403);
+      const key=String(Bun.env.CMD_PORTAL_API_KEY||"");
+      if(key.length<32)return accountJson({ok:false,error:"Accès au marché non configuré"},503);
+      try{
+        if(Number(request.headers.get("content-length")||0)>1600000)throw Error();
+        const raw=await request.text();if(raw.length>1500000)throw Error();
+        const body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body))throw Error();
+        const {discordId,verifiedAdmin,discordName,...safe}=body;
+        const result=await fetch(accountBackend+marketPath,{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({...safe,discordId:String(user.id),discordName:String(user.name||"Discord"),verifiedAdmin:false}),redirect:"error",signal:AbortSignal.timeout(20000)});
+        return accountJson(await result.json(),result.status);
+      }catch{return accountJson({ok:false,error:"Service marché indisponible"},503)}
+    }
     const coffrePath=new URL(request.url).pathname;
     if(coffrePath==="/starter"||coffrePath==="/starter/"){
       return Response.redirect(PUBLIC_PORTAL_ORIGIN+"/mon-compte",302);
