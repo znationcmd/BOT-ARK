@@ -6,6 +6,7 @@ const discordTools=require('./discord-tools');
 const modules=require('./modules');
 const coffre=require('./coffre-discord');
 const cmdMarket=require('./cmd-market');
+const tribeDiscord=require('./tribe-discord');
 let client=null,applicationId='',lastError=null,connecting=false;
 const langFrom=locale=>({fr:'fr',de:'de',it:'it',ru:'ru','es-ES':'es','es-419':'es'}[locale]||'en');
 const commandLocales={fr:'fr','en-US':'en','en-GB':'en',de:'de','es-ES':'es',it:'it',ru:'ru'};
@@ -202,6 +203,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
   }else console.warn('CMD Market configured guild not joined');
  }catch(e){console.error('CMD Market guild registration failed',e.code||e.name)}
  cmdMarket.refreshPanels(client).catch(e=>console.warn('CMD Market panel restore failed',e.code||e.name));
+ tribeDiscord.sync(client,cmdMarket.request).catch(()=>{});
  for(const g of client.guilds.cache.values())await s.guild(g.id,g.name);
  if(credentials)await db.query("INSERT INTO ark_system(key,value) VALUES('discord',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[vault.encrypt(JSON.stringify({token,clientId:id}))]);
  return status();
@@ -209,7 +211,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
 let auditRunning=false;
 async function flushAudit(){if(auditRunning||!client?.isReady())return;auditRunning=true;try{const rows=await db.all("SELECT a.*,g.config->>'audit_channel_id' AS channel FROM ark_audit a JOIN ark_guilds g ON g.id=a.guild_id WHERE a.discord_sent=false AND a.created_at>NOW()-INTERVAL '1 day' AND COALESCE(g.config->>'audit_channel_id','')<>'' ORDER BY a.id LIMIT 20");for(const row of rows){try{const channel=await client.channels.fetch(row.channel);if(channel?.guildId!==row.guild_id||!channel.isTextBased())continue;await channel.send({content:`**BOT ARK · ${row.action}**\n${row.actor} · ${new Date(row.created_at).toISOString()}`,allowedMentions:{parse:[]}});await db.query('UPDATE ark_audit SET discord_sent=true WHERE id=$1',[row.id]);}catch(e){console.error('Journal Discord :',e.code||e.name)}}}finally{auditRunning=false}}
 const auditTimer=setInterval(()=>flushAudit().catch(()=>{}),60000);auditTimer.unref();
-const marketPanelTimer=setInterval(()=>cmdMarket.refreshPanels(client).catch(()=>{}),120000);marketPanelTimer.unref();
+const marketPanelTimer=setInterval(()=>{cmdMarket.refreshPanels(client).catch(()=>{});tribeDiscord.sync(client,cmdMarket.request).catch(()=>{})},120000);marketPanelTimer.unref();
 const moduleTimer=setInterval(()=>modules.tick(client).catch(()=>{}),60000);moduleTimer.unref();
 module.exports={start,status,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
 
