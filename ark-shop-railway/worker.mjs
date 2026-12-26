@@ -391,6 +391,8 @@ function fields(text, n) {
 
 // version 8p: short cache inside one worker instance (heartbeats of many players read the same rows)
 const CACHE = new Map();
+// Bounded aggregate diagnostics only; never log player IDs, raw game messages, keys or config payloads.
+const COIN_HEARTBEAT_DIAG = new Map();
 async function zwischen(k, sek, f) {
   const c = CACHE.get(k), jetzt = Date.now();
   if (c && jetzt - c.t < sek * 1000) return c.v;
@@ -2400,7 +2402,8 @@ async function handle(req, env) {
     const [player, name, cloud, server] = f;
     // version 8w: an account that a game booking created before its first sync (fresh = creation time, e.g. a login
     // or playtime reward right after joining) takes over the game balance once - that balance already contains those
-    // rewards and the start coins. Only within 15 min and only if nothing but game bookings touched it (no Discord,
+    // rewards and the start coins. Only adopt a higher cloud balance; a stale zero/lower snapshot must never erase confirmed bookings.
+    // Only within 15 min and only if nothing but game bookings touched it (no Discord,
     // refund, ...). Every other account keeps the database balance (the database wins).
     const cl = Math.max(0, round2(num(cloud)));
     console.log("[COINS_SYNC_IN]", JSON.stringify({player: String(player).slice(0,8), cloud:cl, server:clean(server)}));
@@ -2412,9 +2415,9 @@ async function handle(req, env) {
       env.DB.prepare(`INSERT INTO ledger(player,delta,balance,reason,source,created)
         SELECT player, ROUND(?-coins,2), ?, 'first sync: game balance taken over', 'game', ?
         FROM accounts a WHERE player=? AND ABS(?-coins)>0.0001 AND
-        ((fresh>? AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.player=a.player AND l.source<>'game'))
+        ((fresh>? AND ?>coins AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.player=a.player AND l.source<>'game'))
         OR (coins=0 AND ?>0 AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.player=a.player)))`)
-        .bind(cl, cl, t, player, cl, t - 900, cl),
+        .bind(cl, cl, t, player, cl, t - 900, cl, cl),
       env.DB.prepare("UPDATE accounts SET name=?, coins=CASE WHEN changes()=1 THEN ? ELSE coins END, fresh=0 WHERE player=?")
         .bind(clean(name), cl, player),
     ];
@@ -2502,6 +2505,19 @@ async function handle(req, env) {
     if (ids.length) {
       await env.DB.batch(ids.map((p) => env.DB.prepare("INSERT INTO online(player,server,seen) VALUES(?,?,?) ON CONFLICT(player) DO UPDATE SET server=excluded.server, seen=excluded.seen")
         .bind(p, clean(server), t)));
+    }
+    // Observe the actual mod protocol and reward settings without modifying balances or configuration.
+    const diagKey=clean(server).slice(0,100);
+    if (t-(COIN_HEARTBEAT_DIAG.get(diagKey)||0)>=120) {
+      if(COIN_HEARTBEAT_DIAG.size>=100&&!COIN_HEARTBEAT_DIAG.has(diagKey))COIN_HEARTBEAT_DIAG.clear();
+      COIN_HEARTBEAT_DIAG.set(diagKey,t);
+      try {
+        const c=await env.DB.prepare("SELECT version,data FROM cluster_cfg WHERE id=1").first();
+        const l=String(c?.data||"").split("\n").find(x=>x.startsWith("L|"))?.split("|")||[];
+        const stats=ids.length?await env.DB.prepare(`SELECT count(*) AS accounts, COALESCE(SUM(CASE WHEN coins>0 THEN 1 ELSE 0 END),0) AS positive FROM accounts WHERE player IN (${ids.map(()=>"?").join(",")})`).bind(...ids).first():{accounts:0,positive:0};
+        const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM ledger WHERE source='game' AND created>=?").bind(t-3600).first();
+        console.log("[COINS_HEARTBEAT]",JSON.stringify({server:diagKey,players:ids.length,accounts:Number(stats.accounts),positive:Number(stats.positive),hasSettingsField:cfgIhr!=="",gameSettingsVersion:cfgIhr===""?null:num(cfgIhr),backendSettingsVersion:c?.version??null,startCoins:l.length>=7?num(l[6]):null,dailyCoins:l.length>=2?num(l[1]):null,playtimeCoins:l.length>=6?num(l[5]):null,bookingsLastHour:Number(recent.n)}));
+      } catch(e) { console.log("[COINS_HEARTBEAT] diagnostic unavailable"); }
     }
     // version 8e: 8th header field = players online in the whole cluster "id^^name^^map" (only for game versions that send field 6)
     if (CACHE.has("onl") && list.split(",").some((x) => x.trim() && !CACHE.get("onl").v.some((y) => y.player === x.trim()))) CACHE.delete("onl");   // a new player came online

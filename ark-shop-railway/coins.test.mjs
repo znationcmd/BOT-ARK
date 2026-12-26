@@ -39,4 +39,10 @@ test('Coins: concurrent duplicate requests and one-time sync adoption', async (t
   assert.match(await q('/coins/sync','test-b|Tester2|999|RagnarokWP'),/^OK\|500\|/);
   assert.match(await q('/coins/delta','test-b|Tester2|-501|Test|test-b-2'),/^ERR\|NOCOINS\|500/);
   assert.equal((await q('/coins?player=test-b')).split('|')[1],'500');
+  // The game can send a stale cloud zero after a successful start reward booking.
+  assert.match(await q('/coins/delta','test-c|Tester3|500|Start|test-c-reward'),/^OK\|500/);
+  assert.match(await q('/coins/sync','test-c|Tester3|0|Dragontopia'),/^OK\|500\|/);
+  assert.match(await q('/coins/delta','test-c|Tester3|500|Start|test-c-reward'),/^OK\|500/);
+  assert.equal((await q('/coins?player=test-c')).split('|')[1],'500');
+  assert.match(await q('/online','Dragontopia|test-c|1|0||0'),/^OK\|/);
 });

@@ -10,6 +10,21 @@ const dataDir=process.env.DATA_DIR||'/data';
 fs.mkdirSync(dataDir,{recursive:true});
 const db=new DatabaseSync(path.join(dataDir,'shop-auctions.sqlite'));
 db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
+ // Inspect only aggregate counts, without changing either database or revealing player identities.
+ for(const filename of ['shop-auctions.sqlite','shop.sqlite']){
+   const file=path.join(dataDir,filename);
+   if(!fs.existsSync(file)){console.log('[COINS_STORAGE]',JSON.stringify({file:filename,exists:false}));continue;}
+   let reader;
+   try{
+     reader=new DatabaseSync(file,{readOnly:true});
+     const has=name=>!!reader.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
+     const stats=has('accounts')?reader.prepare("SELECT COUNT(*) AS accounts,COALESCE(SUM(CASE WHEN coins>0 THEN 1 ELSE 0 END),0) AS positive FROM accounts").get():{accounts:0,positive:0};
+     const bookings=has('ledger')?reader.prepare("SELECT COUNT(*) AS n FROM ledger").get().n:null;
+     console.log('[COINS_STORAGE]',JSON.stringify({file:filename,active:filename==='shop-auctions.sqlite',exists:true,...stats,bookings}));
+   }catch(e){console.log('[COINS_STORAGE]',JSON.stringify({file:filename,exists:true,readable:false}));}
+   finally{reader?.close();}
+ }
+
 class D1Statement {
   constructor(sql, params=[]) {this.sql=sql;this.params=params;}
   bind(...params){return new D1Statement(this.sql,params);}
