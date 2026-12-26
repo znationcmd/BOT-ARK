@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createCmdMarket} from './cmd-market.mjs';
+
+test('market uses native balances, protects linked accounts, tribe coordinates and mutations',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'cmd-market-test-')),db=new DatabaseSync(join(dir,'market.sqlite'));
+ t.after(async()=>{db.close();await rm(dir,{recursive:true,force:true})});
+ db.exec(`
+ CREATE TABLE accounts(player TEXT PRIMARY KEY,name TEXT,coins REAL);
+ CREATE TABLE online(player TEXT PRIMARY KEY,server TEXT,seen INTEGER);
+ CREATE TABLE discord_links(discord_id TEXT PRIMARY KEY,player TEXT,name TEXT,dname TEXT,created INTEGER);
+ CREATE TABLE link_codes(code TEXT PRIMARY KEY,player TEXT,name TEXT,expires INTEGER);
+ CREATE TABLE cmd_portal_verified_links(discord_id TEXT,player TEXT);
+ CREATE TABLE listings(id INTEGER PRIMARY KEY,kind TEXT,status TEXT,seller_name TEXT,server TEXT,item_name TEXT,qty INTEGER,price REAL,price_item TEXT,cur_bid REAL,ends_at INTEGER,per_unit INTEGER,buy_now REAL);
+ CREATE TABLE mailbox(id INTEGER PRIMARY KEY,player TEXT,type TEXT,amount REAL,item_name TEXT,note TEXT,created INTEGER,claimed INTEGER);
+ INSERT INTO accounts VALUES('player-test','Test',42);
+ INSERT INTO accounts VALUES('second-test','Second',17);
+ INSERT INTO link_codes VALUES('ABCDEF','player-test','Test',9999999999);
+ INSERT INTO link_codes VALUES('GHJKLM','second-test','Second',9999999999);
+ INSERT INTO listings VALUES(1,'shop','open','Test seller','Ragnarok_WP','Stone',10,3,'',0,0,0,0);
+ INSERT INTO mailbox VALUES(1,'player-test','items',10,'Stone','test',1,0);
+ `);
+ const key='test-only-'.repeat(4),actor='100000000000000001',member='100000000000000002',outsider='100000000000000003';
+ const call=createCmdMarket({db,dir,env:{PORTAL_KEY:key}});
+ async function q(path,body,token=key){const res=await call(new Request('https://local.test/api/cmd-'+path,{method:'POST',headers:{authorization:'Bearer '+token},body:JSON.stringify(body)}));return {status:res.status,...await res.json()}}
+ const m=(op,extra={},user=actor)=>q('market',{op,discordId:user,...extra});
+ const tribe=(op,extra={},user=actor)=>q('tribe',{op,discordId:user,...extra});
+ assert.equal((await q('market',{op:'balance',discordId:actor},'wrong')).status,401);
+ assert.equal((await m('balance')).status,409);
+ assert.equal((await m('link',{code:'ABCDEF'})).status,200);
+ assert.equal((await m('link',{code:'ABCDEF'},member)).status,409);
+ assert.equal((await m('balance')).coins,42);
+ assert.equal((await m('link',{code:'GHJKLM'})).status,409);
+ assert.equal((await m('mail')).items.length,1);
+ assert.equal((await m('mail',{},outsider)).status,409);
+ assert.equal((await m('offers')).items[0].map,'RAGNAROK');
+ assert.equal((await m('buy',{id:1})).status,409);
+ assert.equal((await m('balance')).coins,42);
+ const created=await tribe('create',{map:'RAGNAROK',name:'Les Impossibles',playerName:'Mimi'});
+ assert.equal(created.status,200);const id=created.item.id;
+ assert.equal((await tribe('create',{map:'RAGNAROK',name:'Autre'})).status,409);
+ assert.equal((await tribe('edit',{id,baseLat:45,baseLon:70,recruiting:true,description:'Bienvenue'})).status,200);
+ assert.equal((await tribe('get',{id},outsider)).status,404);
+ assert.equal((await tribe('recruiting',{},outsider)).items[0].baseLat,undefined);
+ assert.equal((await tribe('add',{id,member,playerName:'Ghost'})).status,200);
+ assert.equal((await tribe('get',{id},member)).item.baseLat,45);
+ assert.equal((await tribe('edit',{id,baseLat:11,baseLon:11},member)).status,403);
+ assert.equal((await tribe('leader',{id,member})).status,200);
+ assert.equal((await tribe('delete',{id,confirm:true},actor)).status,403);
+ assert.equal((await tribe('delete',{id,confirm:false},member)).status,400);
+ assert.equal((await tribe('delete',{id,confirm:true},member)).status,200);
+ assert.equal((await tribe('mine',{},actor)).items.length,0);
+});
