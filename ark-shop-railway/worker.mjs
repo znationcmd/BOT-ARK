@@ -423,7 +423,7 @@ const dauer = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 
 async function lottoNeueRunde(env, L, t) {
   await env.DB.prepare("UPDATE lotto SET on_=1, round=round+1, pot=base, ends_at=?, status='open' WHERE id=1").bind(t + Math.round(num(L.hours, 24) * 3600)).run();
   const n = await lottoCfg(env);
-  ansage(env, "lotto_start", `🎟️ **Lottery round #${n.round} started**: jackpot ${round2(n.pot)} coins, ticket ${round2(n.price)} coins - draw <t:${n.ends_at}:R>`);
+  ansage(env, "lotto_start", `🎟️ **Tirage de loterie n°${n.round} lancé** : jackpot ${round2(n.pot)} coins, billet ${round2(n.price)} coins - tirage <t:${n.ends_at}:R>`);
   return n;
 }
 // Draws the running round when its time is up (or when force is set). Gives a text for the admin.
@@ -448,7 +448,7 @@ async function lottoZiehen(env, t, force = false) {
       trade(env, { kind: "lotto", ref: L.round, buyer: w.player, buyer_name: w.player_name, seller_name: "LOTTERY",
         item_name: `Lottery jackpot (round #${L.round})`, qty: 1, price: pot }, t),
     ]);
-    ansage(env, "lotto_win", `🎉 **Lottery round #${L.round}**: **${DC(w.player_name)}** won the jackpot of **${pot} coins** with ${w.n} of ${alle} tickets!`);
+    ansage(env, "lotto_win", `🎉 **Tirage de loterie n°${L.round}**: **${DC(w.player_name)}** remporte le jackpot de **${pot} coins** avec ${w.n} sur ${alle} tickets !`);
     text = `Round #${L.round} drawn: ${clean(w.player_name)} won ${pot} coins (${w.n}/${alle} tickets).`;
   } else {
     await env.DB.prepare("UPDATE lotto SET last_winner='', last_name='', last_pot=0, last_tickets=0, last_all=0, last_at=?, last_round=? WHERE id=1").bind(t, L.round).run();
@@ -494,7 +494,7 @@ async function settle(env, limit = 50) {
     const r = await env.DB.batch(stmts);
     if (r[0].meta.changes === 1) {
       n++;
-      if (a.bidder) ansage(env, "auction_end", `🏆 **Auction #${a.id} ended** on ${DC(a.server)}: **${DC(a.item_name)}** sold to ${DC(a.bidder_name)} for ${a.cur_bid} ${DC(waehrung(a))} (seller ${DC(a.seller_name)})`, a.server);
+      if (a.bidder) ansage(env, "auction_end", `🏆 **Enchère n°${a.id} terminée** sur ${DC(a.server)}: **${DC(a.item_name)}** vendu à ${DC(a.bidder_name)} pour ${a.cur_bid} ${DC(waehrung(a))} (vendeur ${DC(a.seller_name)})`, a.server);
       if (a.bidder) await trade(env, { kind: "auction", ref: a.id, buyer: a.bidder, buyer_name: a.bidder_name, seller: a.seller,
         seller_name: a.seller_name, item_name: a.item_name, qty: a.qty, price: a.cur_bid,
         currency: preisItem(a).cls ? preisItem(a).name : "coins" }, t).run();
@@ -599,7 +599,7 @@ async function liefern(env, player, buyerName, pr, t, source) {
     if (ra[0].meta.changes !== 1) return { err: "BUSY", msg: "Someone else bid or bought at the same time" };
     await trade(env, { kind: "auction", ref: l.id, buyer: player, buyer_name: buyerName, seller: l.seller, seller_name: l.seller_name,
       item_name: l.item_name, qty: l.qty, price: l.buy_now, source }, t).run();
-    ansage(env, "sale", `💰 **Sold #${l.id}** on ${DC(l.server)} (buy now): **${DC(l.item_name)}** x${l.qty} for ${l.buy_now} coins - ${DC(l.seller_name)} → ${DC(buyerName)}`, l.server);
+    ansage(env, "sale", `💰 **Vente n°${l.id}** sur ${DC(l.server)} (achat immédiat): **${DC(l.item_name)}** x${l.qty} pour ${l.buy_now} coins - ${DC(l.seller_name)} → ${DC(buyerName)}`, l.server);
     return { text: `Bought ${clean(l.item_name)} (auction #${l.id}) for ${l.buy_now} coins - it is in your mailbox` };
   }
   if (pr.kind === "lotto") {   // version 8p
@@ -638,7 +638,7 @@ async function liefern(env, player, buyerName, pr, t, source) {
       .bind(l.seller, pr.cost, l.item_name, `Sold to ${clean(buyerName)} (Discord)`, t),
   ]);
   if (r[0].meta.changes !== 1) return { err: "SOLD", msg: "This offer is no longer available" };
-  ansage(env, "sale", `💰 **Sold #${l.id}** on ${DC(l.server)} (Discord): **${DC(l.item_name)}** x${menge} for ${pr.cost} coins - ${DC(l.seller_name)} → ${DC(buyerName)}`, l.server);
+  ansage(env, "sale", `💰 **Vente n°${l.id}** sur ${DC(l.server)} (Discord): **${DC(l.item_name)}** x${menge} pour ${pr.cost} coins - ${DC(l.seller_name)} → ${DC(buyerName)}`, l.server);
   await trade(env, { kind: "shop", ref: l.id, buyer: player, buyer_name: buyerName, seller: l.seller, seller_name: l.seller_name,
     item_name: l.item_name, qty: menge, price: pr.cost, source }, t).run();
   return { text: `Bought ${clean(l.item_name)}${l.per_unit ? " x" + menge : ""} for ${pr.cost} coins - it is in your mailbox` };
@@ -1319,7 +1319,7 @@ async function gesuchMitItem(env, id, filler, fname, server, iname, qty, classes
   if (r[0].meta.changes !== 1) return err("GONE", "Someone else filled this buy request first");
   await trade(env, { kind: "want", ref: w.id, buyer: w.player, buyer_name: w.player_name, seller: filler, seller_name: fname,
     item_name: clean(iname) || w.item_name, qty: Math.max(1, num(qty, 1)), price: w.price, currency: "coins" }, t).run();
-  ansage(env, "sale", `💰 **Sold** (buy request #${w.id} on ${DC(w.server)}): **${DC(clean(iname) || w.item_name)}** for ${w.price} coins - ${DC(fname)} → ${DC(w.player_name)}`, w.server);
+  ansage(env, "sale", `💰 **Vente** (demande d'achat n°${w.id} sur ${DC(w.server)}): **${DC(clean(iname) || w.item_name)}** pour ${w.price} coins - ${DC(fname)} → ${DC(w.player_name)}`, w.server);
   return ok("WANT", `Buy request #${w.id} filled: ${clean(w.player_name)} gets ${clean(iname) || clean(w.item_name)}, your ${round2(w.price)} coins are in your mailbox.`);
 }
 // version 8u: ShopWant list [player] | cancel <nr> [reason] - buy requests; cancel gives the coins back to the requester's mailbox
@@ -2187,8 +2187,8 @@ async function handle(req, env) {
         Math.max(1, num(qty, 1)), num(price), clean(pitem), ends, t, perUnit, buyNow, clean(cls[0] || "")).run();
     const cur = pitem ? DC(String(pitem).split(";")[1] || "items") : "coins";
     const lid = r.meta.last_row_id;
-    if (kind === "auction") ansage(env, "new_auction", `🔨 **New auction #${lid}** on ${DC(server)}: **${DC(iname)}** by ${DC(sname)} - minimum bid ${num(price)} ${cur}${buyNow > 0 ? `, buy now ${buyNow} ${cur}` : ""}, ends <t:${ends}:R>${pitem ? "" : ` - bid with \`/bid ${lid} <amount>\``}`, server);
-    else ansage(env, "new_offer", `🛒 **New offer #${lid}** on ${DC(server)}: **${DC(iname)}** x${Math.max(1, num(qty, 1))} for ${num(price)} ${cur}${perUnit ? " each" : ""} by ${DC(sname)}${pitem ? "" : ` - buy with \`/buyoffer ${lid}\``}`, server);
+    if (kind === "auction") ansage(env, "new_auction", `🔨 **Nouvelle enchère n°${lid}** sur ${DC(server)}: **${DC(iname)}** par ${DC(sname)} - mise minimale ${num(price)} ${cur}${buyNow > 0 ? `, achat immédiat ${buyNow} ${cur}` : ""}, fin <t:${ends}:R>${pitem ? "" : ` - enchérir avec \`/bid ${lid} <montant>\``}`, server);
+    else ansage(env, "new_offer", `🛒 **Nouvelle offre n°${lid}** sur ${DC(server)}: **${DC(iname)}** x${Math.max(1, num(qty, 1))} pour ${num(price)} ${cur}${perUnit ? " par unité" : ""} par ${DC(sname)}${pitem ? "" : ` - acheter avec \`/buyoffer ${lid}\``}`, server);
     return remember(env, rid, ok(r.meta.last_row_id));
   }
 
@@ -2218,7 +2218,7 @@ async function handle(req, env) {
       if (ra[0].meta.changes !== 1) return remember(env, rid, err("BUSY", "Someone else bid or bought at the same time, please try again"));
       await trade(env, { kind: "auction", ref: l.id, buyer, buyer_name: bname, seller: l.seller, seller_name: l.seller_name,
         item_name: l.item_name, qty: l.qty, price: l.buy_now, currency: waehrung(l) }, t).run();
-      ansage(env, "sale", `💰 **Sold #${l.id}** on ${DC(l.server)} (buy now): **${DC(l.item_name)}** x${l.qty} for ${l.buy_now} ${DC(waehrung(l))} - ${DC(l.seller_name)} → ${DC(bname)}`, l.server);
+      ansage(env, "sale", `💰 **Vente n°${l.id}** sur ${DC(l.server)} (achat immédiat): **${DC(l.item_name)}** x${l.qty} pour ${l.buy_now} ${DC(waehrung(l))} - ${DC(l.seller_name)} → ${DC(bname)}`, l.server);
       return remember(env, rid, ok(l.id, l.buy_now, l.seller, clean(l.seller_name), clean(l.item_name), l.qty, clean(waehrung(l))));
     }
     if (l.kind !== "shop") return err("KIND", "Auctions can't be bought directly");
@@ -2243,7 +2243,7 @@ async function handle(req, env) {
       if (r1[0].meta.changes !== 1) return err("BUSY", "Someone else bought at the same time, please try again");
       await trade(env, { kind: "shop", ref: l.id, buyer, buyer_name: bname, seller: l.seller, seller_name: l.seller_name,
         item_name: l.item_name, qty: n, price: cost, currency: "coins" }, t).run();
-      ansage(env, "sale", `💰 **Sold #${l.id}** on ${DC(l.server)}: **${DC(l.item_name)}** x${n} for ${cost} coins - ${DC(l.seller_name)} → ${DC(bname)}`, l.server);
+      ansage(env, "sale", `💰 **Vente n°${l.id}** sur ${DC(l.server)}: **${DC(l.item_name)}** x${n} pour ${cost} coins - ${DC(l.seller_name)} → ${DC(bname)}`, l.server);
       return remember(env, rid, ok(l.id, cost, l.seller, clean(l.seller_name), clean(l.item_name), n, "coins"));
     }
     if (l.price > num(maxPrice, -1)) return remember(env, rid, err("PRICE", `The price is ${l.price} ${preisItem(l).cls ? preisItem(l).name : "coins"}`));
@@ -2256,7 +2256,7 @@ async function handle(req, env) {
     if (r[0].meta.changes !== 1) return remember(env, rid, err("SOLD", "This offer is no longer available"));
     await trade(env, { kind: "shop", ref: l.id, buyer, buyer_name: bname, seller: l.seller, seller_name: l.seller_name,
       item_name: l.item_name, qty: l.qty, price: l.price, currency: preisItem(l).cls ? preisItem(l).name : "coins" }, t).run();
-    ansage(env, "sale", `💰 **Sold #${l.id}** on ${DC(l.server)}: **${DC(l.item_name)}** x${l.qty} for ${l.price} ${DC(waehrung(l))} - ${DC(l.seller_name)} → ${DC(bname)}`, l.server);
+    ansage(env, "sale", `💰 **Vente n°${l.id}** sur ${DC(l.server)}: **${DC(l.item_name)}** x${l.qty} pour ${l.price} ${DC(waehrung(l))} - ${DC(l.seller_name)} → ${DC(bname)}`, l.server);
     return remember(env, rid, ok(l.id, l.price, l.seller, clean(l.seller_name), clean(l.item_name), l.qty, clean(preisItem(l).cls ? preisItem(l).name : "coins")));
   }
 
@@ -2282,7 +2282,7 @@ async function handle(req, env) {
     ]);
     if (r[0].meta.changes !== 1) return remember(env, rid, err("OUTBID", "Someone else bid at the same time, please try again"));
     await env.DB.prepare("INSERT INTO bids(listing,player,name,amount,source,created) VALUES(?,?,?,?, 'game', ?)").bind(a.id, bidder, clean(bname), amt, t).run().catch(() => null);
-    ansage(env, "new_bid", `📈 **New highest bid** on **${DC(a.item_name)}**: ${amt} ${DC(waehrung(a))} by ${DC(bname)} - ends <t:${a.ends_at}:R>`, a.server);
+    ansage(env, "new_bid", `📈 **Nouvelle meilleure enchère** sur **${DC(a.item_name)}**: ${amt} ${DC(waehrung(a))} par ${DC(bname)} - fin <t:${a.ends_at}:R>`, a.server);
     return remember(env, rid, ok(amt, a.id, a.seller, clean(a.seller_name), clean(a.item_name), clean(preisItem(a).cls ? preisItem(a).name : "coins")));
   }
 
@@ -2303,7 +2303,7 @@ async function handle(req, env) {
     if (num(c.n) >= WANT_MAX) return remember(env, rid, err("LIMIT", `You can have at most ${WANT_MAX} open buy requests`));
     const r = await env.DB.prepare("INSERT INTO wants(player,player_name,server,item_cls,item_name,category,qty,price,created,ends_at,req) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
       .bind(player, clean(pname), clean(server), clean(cls), clean(iname), clean(cat), n, round2(p), t, t + WANT_DAYS * 86400, req).run();
-    ansage(env, "new_want", `📢 **Buy request** on ${DC(server)}: ${DC(pname)} wants **${DC(iname)}** x${n}${req ? " (" + wantReqText(req) + ")" : ""} for ${round2(p)} coins`, server);
+    ansage(env, "new_want", `📢 **Demande d'achat** sur ${DC(server)}: ${DC(pname)} recherche **${DC(iname)}** x${n}${req ? " (" + wantReqText(req) + ")" : ""} pour ${round2(p)} coins`, server);
     return remember(env, rid, ok(r.meta.last_row_id));
   }
   if (path === "/want/fill") {   // fill a buy request (the game already took the items from the filler)
@@ -2327,7 +2327,7 @@ async function handle(req, env) {
     if (r[0].meta.changes !== 1) return remember(env, rid, err("GONE", "Someone else filled this buy request first"));
     await trade(env, { kind: "want", ref: w.id, buyer: w.player, buyer_name: w.player_name, seller: filler, seller_name: fname,
       item_name: w.item_name, qty: w.qty, price: w.price, currency: "coins" }, t).run();
-    ansage(env, "sale", `💰 **Sold** (buy request #${w.id} on ${DC(w.server)}): **${DC(w.item_name)}** x${w.qty} for ${w.price} coins - ${DC(fname)} → ${DC(w.player_name)}`, w.server);
+    ansage(env, "sale", `💰 **Vente** (demande d'achat n°${w.id} sur ${DC(w.server)}): **${DC(w.item_name)}** x${w.qty} pour ${w.price} coins - ${DC(fname)} → ${DC(w.player_name)}`, w.server);
     return remember(env, rid, ok(w.id, w.price, w.player, clean(w.player_name), clean(w.item_name), w.qty));
   }
   if (path === "/want/cancel") {
