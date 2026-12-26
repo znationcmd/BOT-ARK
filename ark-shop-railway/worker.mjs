@@ -329,21 +329,21 @@ const preisItem = (l) => { const [cls = "", name = ""] = String(l.price_item || 
 let ANSAGEN = [];
 const DC = (v) => clean(v).replace(/@/g, "@​").replace(/[*_~`>]/g, "");
 function ansage(env, art, text, server = "") {
-  const map = String(server).toLowerCase();
-  const url = map.includes("astraeos") ? env.DISCORD_WEBHOOK_ASTRAEOS :
-    map.includes("dragontopia") ? env.DISCORD_WEBHOOK_DRAGONTOPIA :
-    map.includes("ragnarok") ? env.DISCORD_WEBHOOK_RAGNAROK : env.DISCORD_WEBHOOK;
+  const map = String(server).normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const route = map.includes("astraeos") ? "ASTRAEOS" : map.includes("dragontopia") ? "DRAGONTOPIA" : (map.includes("ragnarok") || map.includes("ragnarock") || map.includes("primalchaos")) ? "RAGNAROK" : "DEFAULT";
+  const url = route === "DEFAULT" ? env.DISCORD_WEBHOOK : env["DISCORD_WEBHOOK_"+route];
   const ev = String(env.DISCORD_EVENTS || "new_auction,auction_end,sale,new_want,lotto_win").split(",").map(x => x.trim());
-  if (url && ev.includes(art)) ANSAGEN.push({text,url});
-  else if (!url && ev.includes(art)) console.log("[MARKET_WEBHOOK] no route", art, String(server).slice(0,100));
+  if (!ev.includes(art)) return;
+  if (url) ANSAGEN.push({text,url,route,art});
+  else console.log("[MARKET_WEBHOOK] no route", route, art, String(server).slice(0,100));
 }
 async function ansagenSenden(env) {
   const q = ANSAGEN.splice(0);
-  for (const {text,url} of q) {
+  for (const {text,url,route,art} of q) {
     try {
       const response = await fetch(url, {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({content:text.slice(0,1900),allowed_mentions:{parse:[]}})});
-      console.log("[MARKET_WEBHOOK]", response.status);
-    } catch (e) { console.log("[MARKET_WEBHOOK] delivery failed"); }
+      console.log("[MARKET_WEBHOOK]", route, art, response.status);
+    } catch (e) { console.log("[MARKET_WEBHOOK] delivery failed", route, art); }
   }
 }
 const waehrung = (l) => (preisItem(l).cls ? preisItem(l).name : "coins");
