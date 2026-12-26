@@ -330,7 +330,7 @@ let ANSAGEN = [];
 const DC = (v) => clean(v).replace(/@/g, "@​").replace(/[*_~`>]/g, "");
 function ansage(env, art, text, server = "") {
   const map = String(server).normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g,"");
-  const route = map.includes("astraeos") ? "ASTRAEOS" : map.includes("dragontopia") ? "DRAGONTOPIA" : (map.includes("ragnarok") || map.includes("ragnarock") || map.includes("primalchaos")) ? "RAGNAROK" : "DEFAULT";
+  const route = map.includes("astraeos") ? "ASTRAEOS" : map.includes("dragontopia") ? "DRAGONTOPIA" : (map.includes("ragnarok") || map.includes("ragnarock") || map.includes("primalchaos") || map.includes("nagnarok") || map.includes("nagnarock")) ? "RAGNAROK" : "DEFAULT";
   const url = route === "DEFAULT" ? env.DISCORD_WEBHOOK : env["DISCORD_WEBHOOK_"+route];
   const ev = String(env.DISCORD_EVENTS || "new_auction,auction_end,sale,new_want,lotto_win").split(",").map(x => x.trim());
   if (!ev.includes(art)) return;
