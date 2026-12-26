@@ -29,6 +29,18 @@ function app(){
  const regenerate=req=>new Promise((resolve,reject)=>req.session.regenerate(e=>e?reject(e):resolve()));
  const save=req=>new Promise((resolve,reject)=>req.session.save(e=>e?reject(e):resolve()));
  route('post','/api/ai',async(req,res)=>{const result=await neuria.askNeuria(req.body);res.status(result.status).json(result.body)});
+ for(const kind of ['market','tribe']){
+  route('post','/api/cmd-'+kind,async(req,res)=>{
+   const actor=String(req.session.discordAccountUserId||req.session.user||'');
+   if(!/^\d{15,22}$/.test(actor))return res.status(401).json({ok:false,error:'Connecte ton compte Discord.'});
+   let origin;try{origin=new URL(req.headers.origin||'')}catch{return res.status(403).json({ok:false,error:'Origine invalide.'})}
+   if(origin.host!==req.get('host'))return res.status(403).json({ok:false,error:'Origine invalide.'});
+   const body=req.body;if(!body||typeof body!=='object'||Array.isArray(body))return res.status(400).json({ok:false,error:'Données invalides.'});
+   const result=await require('./cmd-market').request(kind,actor,body,{name:req.session.discordAccountName||req.session.name||'Discord',admin:false});
+   res.status(result.status).json(result.data);
+  });
+ }
+ route('get','/marche',async(req,res)=>{res.set('Cache-Control','no-store');res.sendFile(path.join(__dirname,'..','public','market.html'))});
  route('get','/health',async(req,res)=>{await db.one('SELECT 1');res.json({ok:true,app:'BOT ARK',database:'postgres',discord:bot.status().ready})});
  route('get','/auth/discord-account',async(req,res)=>{try{const bridge=new URL(process.env.DISCORD_ACCOUNT_BRIDGE_URL||'https://dashboard-production-e07b.up.railway.app/api/mod-auth/login');bridge.searchParams.set('bridge',req.protocol+'://'+req.get('host'));res.redirect(bridge.toString())}catch{res.redirect('/')}});
  route('get','/auth/discord-error',async(req,res)=>{const reasons={discordError:'La connexion Discord a rencontré un problème temporaire. Les paramètres de ton bot et tes données ont été conservés.',unauthorized:'Le lien de connexion Discord est invalide. Démarre une nouvelle connexion.',expiredLink:'Le lien de connexion a expiré. Recommence la connexion.',forbidden:'Ce compte Discord ne correspond pas à la session ouverte.'};const reason=String(req.query.reason||'discordError');const title=Object.hasOwn(reasons,reason)?reasons[reason]:reasons.discordError;res.set('Cache-Control','no-store');res.set('Referrer-Policy','no-referrer');res.set('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");res.status(reason==='discordError'?503:401).type('html').send(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BOT ARK — Connexion Discord</title><style>:root{color-scheme:dark}body{min-height:100dvh;margin:0;display:grid;place-items:center;background:radial-gradient(circle at 80% 10%,#15565a55,transparent 55%),linear-gradient(135deg,#07141c,#163542 60%,#102431);color:#edf9fc;font:16px/1.55 system-ui}main{width:min(520px,calc(100% - 42px));padding:clamp(24px,5vw,46px);border:1px solid #53e2d366;border-radius:20px;background:linear-gradient(145deg,#18313c,#0a1b24);box-shadow:0 22px 50px #0009,inset 0 1px #ffffff25}h1{margin:.3em 0}p{color:#cbdce2}nav{display:flex;flex-wrap:wrap;gap:12px;margin-top:25px}a{color:#efffff;text-decoration:none;padding:12px 16px;border:1px solid #53e2d3a9;border-radius:11px;background:linear-gradient(135deg,#1a777b,#15515f);box-shadow:inset 0 2px #ffffff29,0 5px 14px #0007}a:focus-visible{outline:2px solid #53e2d3;outline-offset:3px}</style></head><body><main><small>CMD BOT ARK · CONNEXION SÉCURISÉE</small><h1>Connexion Discord interrompue</h1><p>${title}</p><nav><a href="/auth/discord-account">Réessayer Discord</a><a href="/">Retour au Dashboard</a></nav></main></body></html>`)});
@@ -113,3 +125,4 @@ function app(){
  return app;
 }
 module.exports=app;
+

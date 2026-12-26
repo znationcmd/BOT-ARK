@@ -38,6 +38,7 @@ const CMD_ARK_PWA_VERSION=String(process.env.RAILWAY_DEPLOYMENT_ID||process.env.
 app.get('/pwa-version.json',(req,res)=>res.set('Cache-Control','no-store').json({version:CMD_ARK_PWA_VERSION}));
 app.get('/health',(req,res)=>res.json({ok:true,service:'bot-ark-dashboard'}));
 app.use(['/api','/auth','/oauth','/callback'],proxy);
+app.get('/marche',(req,res)=>{res.set('Cache-Control','no-store');res.sendFile(path.join(__dirname,'..','public','market.html'))});
 app.use(express.static(path.join(__dirname,'..','public'),{etag:true,maxAge:'5m'}));
 app.use((req,res,next)=>{
   if(req.method!=='GET'&&req.method!=='HEAD')return proxy(req,res);
