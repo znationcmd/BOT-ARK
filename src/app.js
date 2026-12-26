@@ -85,6 +85,15 @@ function app(){
  route('post','/api/lottery/draw',login,staff,scope,async(req,res)=>res.json(await s.drawLottery(req.g,actor(req))));
  route('get','/api/minigames/:game',login,scope,async(req,res)=>res.json(await s.playMiniGame(req.g,actor(req),req.params.game)));
  route('post','/api/minigames/:game',login,scope,async(req,res)=>res.json(await s.playMiniGame(req.g,actor(req),req.params.game,req.body.answer)));
+ route('get','/api/tribe-permissions',login,scope,async(req,res)=>{
+   if(req.session.role!=='owner'&&String(req.session.guildId)!==req.g)fail('forbidden',403);
+   res.json(await bot.tribePermissions(req.g,actor(req),req.session.role==='owner'));
+  });
+  route('post','/api/tribe-permissions',login,scope,async(req,res)=>{
+   if(req.session.role!=='owner'&&String(req.session.guildId)!==req.g)fail('forbidden',403);
+   const result=await bot.tribePermissions(req.g,actor(req),req.session.role==='owner',req.body);
+   await s.audit(req.g,actor(req),'tribe.permissions.updated');res.json(result);
+  });
  route('get','/api/settings',login,staff,scope,async(req,res)=>{const row=await db.one('SELECT config FROM ark_guilds WHERE id=$1',[req.g]);if(!row)fail('notFound',404);res.json(safeConfig(row.config))});
  route('post','/api/settings',login,staff,scope,async(req,res)=>{const input=v.settings.parse(req.body);const {nitrado_token,...config}=input;if(nitrado_token)config.nitrado_token_enc=vault.encrypt(nitrado_token);await db.query('UPDATE ark_guilds SET config=config||$2::jsonb WHERE id=$1',[req.g,JSON.stringify(config)]);await s.audit(req.g,actor(req),'settings.updated');res.json({ok:true})});
  route('post','/api/settings/webhook',login,staff,scope,async(req,res)=>{const token=crypto.randomBytes(32).toString('base64url');await db.query('UPDATE ark_guilds SET config=config||$2::jsonb WHERE id=$1',[req.g,JSON.stringify({webhook_secret_hash:s.sha(token)})]);await s.audit(req.g,actor(req),'webhook.rotated');res.json({secret:token,url:process.env.PUBLIC_BASE_URL+'/api/webhook/'+req.g})});

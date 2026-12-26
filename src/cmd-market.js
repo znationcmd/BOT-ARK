@@ -92,7 +92,11 @@ async function refreshPanels(client){
  try{const pre='cmd_market_panel:'+guildId()+':';const saved=await db.all('SELECT key FROM ark_system WHERE key LIKE $1',[pre+'%']);for(const row of saved){try{await ensurePanel(client,row.key.slice(pre.length),false)}catch(e){console.warn('CMD Market panel refresh unavailable',e.code||e.name)}}}finally{refreshing=false}
 }
 const timers=new Map();
-async function run(i,kind,body){return request(kind,i.user.id,body,{name:i.user.globalName||i.user.username,admin:i.memberPermissions?.has(PermissionFlagsBits.Administrator)===true})}
+async function run(i,kind,body){
+ let admin=i.memberPermissions?.has(PermissionFlagsBits.Administrator)===true;
+ if(kind==='tribe'&&!admin&&i.guild){try{const roles=await i.guild.roles.fetch(),config=await require('./tribe-discord').configFor(i.guild.id,roles);const member=await i.guild.members.fetch({user:i.user.id,force:true});admin=config.roles.some(r=>r.manage&&member.roles.cache.has(r.id))}catch{}}
+ return request(kind,i.user.id,body,{name:i.user.globalName||i.user.username,admin});
+}
 function resultPayload(d){const p={content:format(d).slice(0,1950),allowedMentions:{parse:[]}};if(d?.kind==='tribe'&&d.item.image){const m=d.item.image.match(/^data:image\/(png|jpeg|webp);base64,(.+)$/);if(m)p.files=[{attachment:Buffer.from(m[2],'base64'),name:'base.'+m[1]}]}return p}
 async function picture(file){
  if(!file)return undefined;

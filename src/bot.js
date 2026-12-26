@@ -30,6 +30,16 @@ const discordChannelTypes={text:ChannelType.GuildText,voice:ChannelType.GuildVoi
 const channelTypeLabel=t=>Object.entries(discordChannelTypes).find(([,v])=>v===t)?.[0]||String(t);
 async function adminGuild(id){if(!client?.isReady())fail('botNotReady',503);const g=await client.guilds.fetch(String(id));if(!g)fail('notFound',404);return g}
 function permissionObject(allow=[],deny=[]){const out={};for(const name of allow){if(!(name in P))fail('invalidInput',400);out[name]=true}for(const name of deny){if(!(name in P))fail('invalidInput',400);out[name]=false}return out}
+async function tribePermissions(guildId,user,owner,body){
+ const configured=String(process.env.RCON_GUILD_ID||process.env.CMD_SEASON_GUILD_ID||'');
+ if(!configured||guildId!==configured)fail('forbidden',403);
+ const g=await adminGuild(guildId),roles=await g.roles.fetch(),config=await tribeDiscord.configFor(g.id,roles);
+ if(!owner){const m=await g.members.fetch({user:String(user),force:true}).catch(()=>null);
+  if(!m||!(isManager(g,m)||config.roles.some(r=>r.manage&&m.roles.cache.has(r.id))))fail('forbidden',403)}
+ const result=body===undefined?config:await tribeDiscord.saveConfig(g.id,roles,body);
+ if(body!==undefined)tribeDiscord.sync(client,cmdMarket.request).catch(()=>{});
+ return {categoryId:'1439283063312875622',config:result,roles:[...roles.values()].filter(r=>r.id!==g.id&&!r.managed).map(r=>({id:r.id,name:r.name,color:r.hexColor,position:r.position})).sort((a,b)=>b.position-a.position)};
+}
 async function adminGuilds(){if(!client?.isReady())return[];return [...client.guilds.cache.values()].map(g=>({id:g.id,name:g.name,icon:g.iconURL({extension:'webp',size:128})||null,memberCount:g.memberCount||0})).sort((a,b)=>a.name.localeCompare(b.name,'fr'))}
 
 function adminSerializeMessage(m){
@@ -192,6 +202,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  const ready=new Promise((resolve,reject)=>{readyTimeout=setTimeout(()=>reject(Error('timeout')),20000);candidate.once('clientReady',()=>{clearTimeout(readyTimeout);resolve()});});
  ready.catch(()=>{});await candidate.login(token);await ready;
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
+ tribeDiscord.sync(client,cmdMarket.request).catch(()=>{});
  try{const route=Routes.applicationCommands(id),defs=commands(),existing=await rest.get(route),known=new Set(defs.map(x=>(x.type||1)+':'+x.name));const preserved=existing.filter(x=>!known.has((x.type||1)+':'+x.name)).map(x=>Object.fromEntries(Object.entries(x).filter(([k])=>['type','name','name_localizations','description','description_localizations','options','default_member_permissions','dm_permission','nsfw','integration_types','contexts'].includes(k))));const registered=await rest.put(route,{body:[...defs,...preserved]});const marketNames=new Set(cmdMarket.commands().map(c=>c.toJSON().name));console.log('CMD Market Discord registration '+(Array.isArray(registered)?registered.filter(c=>marketNames.has(c.name)).length:'unknown')+'/'+marketNames.size);Promise.all([cmdMarket.request('market',client.user.id,{op:'summary'}),cmdMarket.request('tribe',client.user.id,{op:'recruiting'})]).then(([market,tribe])=>console.log('CMD Market bridge health market='+market.status+' tribe='+tribe.status+' ok='+Boolean(market.data?.ok&&tribe.data?.ok))).catch(()=>console.warn('CMD Market bridge probe failed'))}catch(e){lastError='discordCommands';console.error('BOT ARK · commandes Discord :',e.code||e.message||e.name)}
  try{
   const marketGuild=String(process.env.RCON_GUILD_ID||process.env.CMD_SEASON_GUILD_ID||'');
@@ -203,7 +214,6 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
   }else console.warn('CMD Market configured guild not joined');
  }catch(e){console.error('CMD Market guild registration failed',e.code||e.name)}
  cmdMarket.refreshPanels(client).catch(e=>console.warn('CMD Market panel restore failed',e.code||e.name));
- tribeDiscord.sync(client,cmdMarket.request).catch(()=>{});
  for(const g of client.guilds.cache.values())await s.guild(g.id,g.name);
  if(credentials)await db.query("INSERT INTO ark_system(key,value) VALUES('discord',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[vault.encrypt(JSON.stringify({token,clientId:id}))]);
  return status();
@@ -213,5 +223,5 @@ async function flushAudit(){if(auditRunning||!client?.isReady())return;auditRunn
 const auditTimer=setInterval(()=>flushAudit().catch(()=>{}),60000);auditTimer.unref();
 const marketPanelTimer=setInterval(()=>{cmdMarket.refreshPanels(client).catch(()=>{});tribeDiscord.sync(client,cmdMarket.request).catch(()=>{})},120000);marketPanelTimer.unref();
 const moduleTimer=setInterval(()=>modules.tick(client).catch(()=>{}),60000);moduleTimer.unref();
-module.exports={start,status,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
+module.exports={start,status,tribePermissions,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
 
