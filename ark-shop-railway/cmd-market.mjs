@@ -79,6 +79,19 @@ function createTribes(dir,env){
  const memberMap=(d,id,map,except='')=>one(d,'SELECT 1 FROM tribe_members m JOIN tribes t ON t.id=m.tribe_id WHERE m.discord_id=? AND t.map=? AND t.id<>?',id,map,except);
  return async(b,actor)=>{
   const d=open(),admin=founders(env).has(actor)||b.verifiedAdmin===true,op=b.op;
+  // Internal reconciliation is available only to the authenticated bot/server bridge,
+  // never from the player-facing portal (which forces verifiedAdmin=false).
+  if(op==='discord-sync-index'||op==='discord-sync-get'){
+   if(b.verifiedAdmin!==true)return error('Accès de synchronisation refusé.',403);
+   if(op==='discord-sync-index'){
+    const cursor=String(b.cursor||'');if(cursor&&!/^[0-9a-f-]{36}$/.test(cursor))return error('Curseur invalide.');
+    const found=list(d,'SELECT id,updated FROM tribes WHERE id>? ORDER BY id LIMIT 51',cursor);
+    const items=found.slice(0,50);return ok({kind:'tribeSyncIndex',items,next:found.length>50?items.at(-1).id:null});
+   }
+   const id=String(b.id||'');if(!/^[0-9a-f-]{36}$/.test(id))return error('Identifiant de fiche requis.');
+   const r=one(d,'SELECT * FROM tribes WHERE id=?',id);
+   return r?ok({kind:'tribe',item:full(d,r,actor,true)}):error('Fiche introuvable.',404);
+  }
   if(op==='recruiting')return ok({kind:'tribeRecruiting',items:list(d,'SELECT id,map,name,description FROM tribes WHERE recruiting=1 ORDER BY map,name LIMIT 100').map(r=>({id:r.id,map:r.map,name:r.name,description:r.description}))});
   if(op==='mine')return ok({kind:'tribeMine',items:list(d,'SELECT t.* FROM tribes t JOIN tribe_members m ON m.tribe_id=t.id WHERE m.discord_id=? ORDER BY t.map,t.name',actor).map(r=>full(d,r,actor,admin))});
   if(op==='create'){
@@ -103,7 +116,7 @@ function createTribes(dir,env){
     if(!name||c.some(Number.isNaN)||(c[0]===null)!==(c[1]===null)||(c[2]===null)!==(c[3]===null))return error('Nom requis et coordonnées par paires entre 0 et 100.');
     if(one(d,'SELECT 1 FROM tribes WHERE map=? AND name_key=? AND id<>?',r.map,name.toLocaleLowerCase('fr'),id))return error('Nom déjà utilisé sur cette carte.',409);
     const image=b.image===undefined?r.image:b.image;if(!imageValid(image))return error('Image PNG, JPEG ou WebP de 1 Mo maximum.');
-    run(d,'UPDATE tribes SET name=?,name_key=?,description=?,recruiting=?,base_lat=?,base_lon=?,out_lat=?,out_lon=?,image=?,updated=? WHERE id=?',name,name.toLocaleLowerCase('fr'),description,recruiting,...c,image,stamp(),id);
+    run(d,'UPDATE tribes SET name=?,name_key=?,description=?,recruiting=?,base_lat=?,base_lon=?,out_lat=?,out_lon=?,image=?,updated=MAX(updated+1,?) WHERE id=?',name,name.toLocaleLowerCase('fr'),description,recruiting,...c,image,stamp(),id);
    }else if(op==='add'){
     if(!validId(b.member))return error('Identifiant Discord du membre invalide.');
     if(memberMap(d,b.member,r.map,id))return error('Ce membre appartient déjà à une tribu sur la carte.',409);
@@ -113,11 +126,12 @@ function createTribes(dir,env){
     run(d,'DELETE FROM tribe_members WHERE tribe_id=? AND discord_id=?',id,b.member);
    }else if(op==='leader'){
     if(!validId(b.member)||!one(d,'SELECT 1 FROM tribe_members WHERE tribe_id=? AND discord_id=?',id,b.member))return error('Le nouveau chef doit être membre.');
-    run(d,'UPDATE tribes SET leader=?,updated=? WHERE id=?',b.member,stamp(),id);
+    run(d,'UPDATE tribes SET leader=?,updated=MAX(updated+1,?) WHERE id=?',b.member,stamp(),id);
    }else if(op==='delete'){
     if(b.confirm!==true)return error('Confirmation de suppression requise.');
     run(d,'DELETE FROM tribes WHERE id=?',id);return ok({kind:'deleted',message:'Fiche supprimée.'});
    }else return error('Action inconnue.',404);
+   if(op==='add'||op==='remove')run(d,'UPDATE tribes SET updated=MAX(updated+1,?) WHERE id=?',stamp(),id);
    return ok({kind:'tribe',item:full(d,one(d,'SELECT * FROM tribes WHERE id=?',id),actor,admin)});
   });
  };
