@@ -7,7 +7,7 @@ const MARK='CMD-TRIBE:';
 const validId=s=>typeof s==='string'&&/^\d{15,22}$/.test(s);
 const validTribe=s=>typeof s==='string'&&/^[0-9a-f-]{36}$/.test(s);
 const safe=s=>String(s??'').replace(/[\\`*_~|<>@]/g,'').trim();
-const nameFor=r=>('tribu-'+safe(r.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,65)+'-'+String(r.map).toLowerCase()).slice(0,100);
+const nameFor=r=>('tribu-'+safe(r.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,65)).slice(0,100);
 const marker=id=>MARK+id;
 const memberFlags=[P.ViewChannel,P.SendMessages,P.ReadMessageHistory,P.AttachFiles,P.EmbedLinks];
 const readFlags=[P.ViewChannel,P.ReadMessageHistory];
@@ -56,7 +56,9 @@ function matches(channel,expected){
 const coords=(lat,lon)=>lat==null||lon==null?'Non renseignées':String(lat)+' / '+String(lon);
 function payload(r){
  const names=r.members.map(m=>'<@'+m.discordId+'> — '+(safe(m.playerName)||'Nom en jeu non renseigné')).join('\n');
- const p={embeds:[{title:'🛖 FICHE TRIBU — '+safe(r.name).slice(0,180),color:0x7357d6,description:['**Discord :** <@'+r.leader+'>','**Tribu :** '+safe(r.name),'**Chef :** <@'+r.leader+'>','**Nom des joueurs :**\n'+names.slice(0,1500),'**Carte :** '+safe(r.map),'**Base principale :** '+coords(r.baseLat,r.baseLon),'**Avant-poste :** '+coords(r.outLat,r.outLon),'**On recrute :** '+(r.recruiting?'Oui':'Non'),'**En quelques mots :** '+(safe(r.description).slice(0,1000)||'Non renseigné')].join('\n\n'),footer:{text:'Fiche synchronisée avec CMD EXTINCTION ARK · '+r.id}}],allowedMentions:{parse:[]}};
+ const locations=r.locations||['ASTRAEOS','RAGNAROK','DRAGONTOPIA'].map(map=>map===r.map?{...r,map}:{map});
+ const mapText=locations.map(x=>'**'+safe(x.map)+'**\n• Base principale : '+coords(x.baseLat,x.baseLon)+'\n• Avant-poste : '+coords(x.outLat,x.outLon)).join('\n\n');
+ const p={embeds:[{title:'🛖 FICHE TRIBU — '+safe(r.name).slice(0,180),color:0x7357d6,description:['**Discord :** <@'+r.leader+'>','**Tribu :** '+safe(r.name),'**Chef :** <@'+r.leader+'>','**Nom des joueurs :**\n'+names.slice(0,1500),'**Maps et coordonnées :**\n'+mapText,'**On recrute :** '+(r.recruiting?'Oui':'Non'),'**En quelques mots :** '+(safe(r.description).slice(0,1000)||'Non renseigné')].join('\n\n'),footer:{text:'Fiche synchronisée avec CMD EXTINCTION ARK · '+r.id}}],allowedMentions:{parse:[]},components:[{type:1,components:[{type:2,style:1,custom_id:'cmd-market:tribe-edit:'+r.id,label:'Modifier la fiche'},{type:2,style:5,label:'Ajouter une capture / gérer',url:'https://cmd-ark-portail-production.up.railway.app/marche'}]}]};
  const image=String(r.image||'').match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
  if(image){const file='base.'+image[1];p.files=[{attachment:Buffer.from(image[2],'base64'),name:file}];p.embeds[0].image={url:'attachment://'+file}}
  return p;
@@ -85,9 +87,9 @@ async function reconcile(guild,channels,bot,r,config=defaults()){
  if(!msg){const recent=await channel.messages.fetch({limit:50});msg=[...recent.values()].find(m=>m.author.id===bot&&m.embeds.some(e=>e.footer?.text?.endsWith('· '+r.id)))}
  if(msg&&msg.author.id!==bot)throw Error('invalid message owner');
  if(!msg)msg=await channel.send(payload(r));
- else if(binding.updated!==r.updated||binding.archived||binding.message!==msg.id)await msg.edit({...payload(r),attachments:[]});
+ else if(binding.updated!==r.updated||binding.archived||binding.message!==msg.id||binding.renderVersion!==2)await msg.edit({...payload(r),attachments:[]});
  if(!msg.pinned){try{await msg.pin()}catch(e){console.warn('CMD Tribe pin unavailable',e.code||e.name)}}
- await saveBinding(guild.id,r.id,{channel:channel.id,message:msg.id,updated:r.updated,archived:false});return channel.id;
+ await saveBinding(guild.id,r.id,{channel:channel.id,message:msg.id,updated:r.updated,archived:false,renderVersion:2});return channel.id;
 }
 async function archive(guild,channels,bot,id,config=defaults()){
  const binding=await loadBinding(guild.id,id);const channel=await findChannel(guild,channels,id,binding);if(!channel)return;

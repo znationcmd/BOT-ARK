@@ -1,5 +1,6 @@
 const {SlashCommandBuilder,MessageFlags,PermissionFlagsBits}=require('discord.js');
 const db=require('./db');
+const tribeForm=require('./tribe-form');
 const BACKEND='https://cmd-ark-shop-backend-production.up.railway.app';
 const PORTAL='https://cmd-ark-portail-production.up.railway.app/marche';
 const prefix='cmd-market:';
@@ -16,7 +17,7 @@ function commands(){return Object.entries(names).map(([name,description])=>{
  if(name==='marche-lier')b.addStringOption(o=>o.setName('code').setDescription('Code Shop & Auctions du jeu').setRequired(true).setMinLength(6).setMaxLength(6));
  if(['marche-acheter','marche-achat-boutique'].includes(name))b.addIntegerOption(offerOption).addIntegerOption(o=>o.setName('quantite').setDescription('Quantité').setMinValue(1));
  if(name==='marche-encherir')b.addIntegerOption(offerOption).addNumberOption(o=>o.setName('montant').setDescription('Montant en Coins').setRequired(true).setMinValue(0.01));
- if(name==='tribu-creer')b.addStringOption(o=>o.setName('carte').setDescription('Carte de la tribu').setRequired(true).addChoices(...choices)).addStringOption(o=>o.setName('nom').setDescription('Nom de tribu').setRequired(true).setMaxLength(60)).addStringOption(o=>o.setName('joueur').setDescription('Ton nom en jeu').setMaxLength(100));
+ if(name==='tribu-creer'){b.addStringOption(o=>o.setName('nom').setDescription('Nom de tribu').setRequired(true).setMaxLength(60)).addStringOption(o=>o.setName('carte').setDescription('Carte principale (facultatif, toutes les cartes sont incluses)').addChoices(...choices)).addStringOption(o=>o.setName('joueur').setDescription('Ton nom en jeu').setMaxLength(100));for(let n=1;n<=3;n++)b.addUserOption(o=>o.setName('membre'+n).setDescription('Membre Discord '+n));b.addAttachmentOption(o=>o.setName('capture').setDescription('Capture PNG/JPEG/WebP de 1 Mo maximum'));}
  if(name==='tribu-modifier'){
   b.addStringOption(idOption).addStringOption(o=>o.setName('nom').setDescription('Nouveau nom').setMaxLength(60)).addStringOption(o=>o.setName('description').setDescription('Présentation publique sans coordonnées privées').setMaxLength(1000)).addBooleanOption(o=>o.setName('recrute').setDescription('Recrutement actif'));
   for(const [k,d] of [['base-lat','Base : latitude'],['base-lon','Base : longitude'],['avant-lat','Avant-poste : latitude'],['avant-lon','Avant-poste : longitude']])b.addNumberOption(o=>o.setName(k).setDescription(d).setMinValue(0).setMaxValue(100));
@@ -47,7 +48,7 @@ function format(d){
  if(d.kind==='balance')return '**💰 Mon compte**\n'+esc(d.player)+' · **'+amount(d.coins)+' Coins**\nDernière carte signalée : '+esc(d.lastMap||'inconnue')+' (destination non vérifiée).';
  if(d.kind==='wheel')return '**🎡 Roue de la fortune**\n'+(d.enabled?'Activée':'Désactivée')+' · '+amount(d.price)+' Coins par tour\n'+d.items.map(x=>esc(x.item)+' : '+amount(x.chance)+' %').join('\n');
  if(d.kind==='lottery')return '**🎟️ Loterie**\n'+(d.enabled?'Activée':'Désactivée')+' · Jackpot : '+amount(d.jackpot)+' Coins · Ticket : '+amount(d.price)+' Coins\nTes tickets : '+amount(d.tickets)+(d.lastWinner?'\nDernier gagnant : '+esc(d.lastWinner):'');
- if(d.kind==='tribe'){const r=d.item;return '**🛖 '+esc(r.name)+' — '+esc(r.map)+'**\nFiche : '+r.id+'\nChef : <@'+r.leader+'>\nBase : '+coord(r.baseLat,r.baseLon)+'\nAvant-poste : '+coord(r.outLat,r.outLon)+'\nRecrutement : '+(r.recruiting?'Oui':'Non')+'\n'+esc(r.description)+'\nMembres : '+r.members.map(m=>'<@'+m.discordId+'> '+esc(m.playerName)).join(', ');}
+ if(d.kind==='tribe'){const r=d.item;return '**🛖 '+esc(r.name)+'**\nFiche : '+r.id+'\nChef : <@'+r.leader+'>\nBase : '+coord(r.baseLat,r.baseLon)+'\nAvant-poste : '+coord(r.outLat,r.outLon)+'\nRecrutement : '+(r.recruiting?'Oui':'Non')+'\n'+esc(r.description)+'\nMembres : '+r.members.map(m=>'<@'+m.discordId+'> '+esc(m.playerName)).join(', ');}
  if(d.kind==='tribeMine'||d.kind==='tribeRecruiting')return (d.kind==='tribeMine'?'**🛖 Ma base**':'**Tribus qui recrutent**')+'\n'+(d.items.length?d.items.slice(0,10).map(r=>esc(r.map)+' · **'+esc(r.name)+'** · '+r.id+'\n'+esc(r.description)).join('\n'):'Aucune fiche correspondante.');
  if(Array.isArray(d.items))return '**'+({offers:'📦 Offres des joueurs',auctions:'🔨 Enchères',shop:'🛒 Boutique',history:'📜 Historique',mail:'📬 Boîte aux lettres'}[d.kind]||'Marché')+'**\n'+(d.items.length?d.items.slice(0,15).map(r=>[r.id?'#'+r.id:'',r.map,esc(r.item),r.quantity!==undefined?'×'+r.quantity:'',r.currentBid?'Enchère '+r.currentBid:'',r.price!==undefined?amount(r.price)+' '+esc(r.currency):'',r.seller?esc(r.seller):'',r.role,r.note?esc(r.note):''].filter(Boolean).join(' · ')).join('\n'):'Aucun résultat.');
  return '✅ Action effectuée.';
@@ -98,6 +99,21 @@ async function run(i,kind,body){
  return request(kind,i.user.id,body,{name:i.user.globalName||i.user.username,admin});
 }
 function resultPayload(d){const p={content:format(d).slice(0,1950),allowedMentions:{parse:[]}};if(d?.kind==='tribe'&&d.item.image){const m=d.item.image.match(/^data:image\/(png|jpeg|webp);base64,(.+)$/);if(m)p.files=[{attachment:Buffer.from(m[2],'base64'),name:'base.'+m[1]}]}return p}
+const createButton={type:2,style:1,custom_id:prefix+'tribe-create',label:'Créer ma fiche tribu'};
+function editButton(id){return {type:2,style:1,custom_id:prefix+'tribe-edit:'+id,label:'Modifier ma fiche'}}
+async function tribeReply(i,d){
+ if(d.kind==='tribeMine'&&d.items.length===1)d={kind:'tribe',ok:true,item:d.items[0]};
+ if(d.kind==='tribe'){
+  const r=d.item,p=require('./tribe-discord').payload(r),buttons=[];
+  if(r.canEdit)buttons.push(editButton(r.id));
+  const row=await db.one('SELECT value FROM ark_system WHERE key=$1',['cmd_tribe_discord:'+i.guildId+':'+r.id]).catch(()=>null);
+  if(row){try{const channel=JSON.parse(row.value).channel;if(/^\d{15,22}$/.test(channel))buttons.push({type:2,style:5,label:'Ouvrir le salon tribu',url:'https://discord.com/channels/'+i.guildId+'/'+channel})}catch{}}
+  buttons.push({type:2,style:5,label:'Capture et gestion sur CMD',url:PORTAL});
+  p.components=[{type:1,components:buttons}];return p;
+ }
+ if(d.kind==='tribeMine'){const p=resultPayload(d);p.components=[{type:1,components:[createButton]},...d.items.slice(0,20).reduce((a,r,n)=>{if(n%5===0)a.push({type:1,components:[]});a.at(-1).components.push({type:2,style:2,custom_id:prefix+'tribe-view:'+r.id,label:r.name.slice(0,80)});return a},[])];return p}
+ return resultPayload(d);
+}
 async function picture(file){
  if(!file)return undefined;
  if(file.size>1000000||!/^image\/(png|jpeg|webp)$/.test(file.contentType||''))throw Error('Capture PNG, JPEG ou WebP de 1 Mo maximum.');
@@ -107,13 +123,21 @@ async function picture(file){
  return 'data:'+file.contentType+';base64,'+b.toString('base64');
 }
 async function handle(i){
- const isMarket=i.isChatInputCommand()&&Object.hasOwn(names,i.commandName),button=i.isButton()&&i.customId.startsWith(prefix),modal=i.isModalSubmit()&&i.customId===prefix+'link-code';
+ const isMarket=i.isChatInputCommand()&&Object.hasOwn(names,i.commandName),button=i.isButton()&&i.customId.startsWith(prefix),modal=i.isModalSubmit()&&(i.customId===prefix+'link-code'||i.customId.startsWith(prefix+'tribe-form:'));
  if(!isMarket&&!button&&!modal)return false;
  const guild=guildId();
  if(!guild||i.guildId!==guild){await i.reply({content:'Le marché CMD est réservé au Discord configuré.',flags:MessageFlags.Ephemeral});return true}
  if(button&&i.customId===prefix+'link'){await i.showModal({custom_id:prefix+'link-code',title:'Lier Shop & Auctions',components:[{type:1,components:[{type:4,custom_id:'code',label:'Code du jeu à six caractères',style:1,min_length:6,max_length:6,required:true}]}]});return true}
+ if(isMarket&&i.commandName==='tribu-creer'){
+  const o=i.options,seed=['Moi | '+(o.getString('joueur')||''),...[1,2,3].map(n=>o.getUser('membre'+n)).filter(Boolean).map(u=>u.id+' | ')].join('\n');
+  await tribeForm.open(i,{op:'create',map:o.getString('carte')||'ASTRAEOS',name:o.getString('nom',true),playerName:o.getString('joueur')||''},o.getAttachment('capture'),seed);return true;
+ }
+ if(button&&i.customId===prefix+'tribe-create'){await tribeForm.open(i,{op:'create',map:'ASTRAEOS'},null,'Tribu : \nMoi | ');return true}
+ if(button&&i.customId.startsWith(prefix+'tribe-edit:')){await tribeForm.open(i,{op:'edit',id:i.customId.slice((prefix+'tribe-edit:').length)});return true}
+ if(isMarket&&i.commandName==='tribu-modifier'&&i.options.data.every(x=>x.name==='fiche')){await tribeForm.open(i,{op:'edit',id:i.options.getString('fiche',true)});return true}
  await i.deferReply({flags:MessageFlags.Ephemeral});
  try{
+  if(modal&&i.customId.startsWith(prefix+'tribe-form:')){const {body,attachment}=tribeForm.read(i);const image=await picture(attachment);if(image)body.image=image;const r=await run(i,'tribe',body);await i.editReply(await tribeReply(i,r.data));return true}
   if(modal){const r=await run(i,'market',{op:'link',code:i.fields.getTextInputValue('code')});await i.editReply(resultPayload(r.data));return true}
   if(isMarket&&i.commandName==='marche-panneau'){
    if(!i.memberPermissions?.has(PermissionFlagsBits.ManageMessages)){await i.editReply({content:'Seuls les administrateurs et gestionnaires de messages peuvent publier le panneau.'});return true}
@@ -127,7 +151,7 @@ async function handle(i){
    const start=Date.now();const timer=setInterval(()=>{if(Date.now()-start>720000){clearInterval(timer);timers.delete(k);return}refresh().catch(()=>{clearInterval(timer);timers.delete(k)})},120000);timer.unref();timers.set(k,timer);return true;
   }
   let kind='market',body={},op;
-  if(button){op=i.customId.slice(prefix.length);if(op==='tribe'){kind='tribe';op='mine'}body={op}}
+  if(button){op=i.customId.slice(prefix.length);if(op.startsWith('tribe-view:')){kind='tribe';body={op:'get',id:op.slice('tribe-view:'.length)}}else{if(op==='tribe'){kind='tribe';op='mine'}body={op}}}
   else if(i.commandName==='marche-lier')body={op:'link',code:i.options.getString('code',true)};
   else if(operations[i.commandName]){body={op:operations[i.commandName]};if(['buy','shopBuy','bid'].includes(body.op)){body.id=i.options.getInteger('numero',true);body.amount=body.op==='bid'?i.options.getNumber('montant',true):i.options.getInteger('quantite')||1}}
   else{
@@ -147,9 +171,8 @@ async function handle(i){
    case 'tribu-supprimer':body={op:'delete',id:ids(),confirm:o.getBoolean('confirmer',true)};break;
    }
   }
-  const r=await run(i,kind,body);const p=resultPayload(r.data);
-  if(body.op==='mine')p.components=[{type:1,components:[{type:2,style:5,label:'Créer ou modifier ma fiche sur CMD',url:PORTAL}]}];
+  const r=await run(i,kind,body);const p=kind==='tribe'?await tribeReply(i,r.data):resultPayload(r.data);
   await i.editReply(p);return true;
- }catch(e){await i.editReply({content:'⚠️ '+(e.message?.startsWith('Capture')?e.message:'Action non confirmée. Réessaie.'),allowedMentions:{parse:[]}});return true}
+ }catch(e){await i.editReply({content:'⚠️ '+((e.message?.startsWith('Capture')||e.message?.startsWith('Formulaire :'))?e.message:'Action non confirmée. Réessaie.'),allowedMentions:{parse:[]}});return true}
 }
 module.exports={commands,handle,request,format,refreshPanels,publicPayload,ensurePanel};

@@ -6,7 +6,7 @@ const orig=Module._load;Module._load=function(id,...args){if(id==='discord.js')r
 const mod=require('../src/tribe-discord');Module._load=orig;
 const g='111111111111111111',bot='222222222222222222',leader='333333333333333333',other='444444444444444444',removed='555555555555555555',id='12345678-1234-1234-1234-123456789abc';
 const base={id,name:'Les Impossibles',map:'ASTRAEOS',leader,members:[{discordId:leader,playerName:'Mimi'},{discordId:other,playerName:'Ghost'}],baseLat:45,baseLon:70,updated:1};
-test('explicit private permission set excludes outsiders and category roles',()=>{const p=mod.overwrites(g,bot,base);assert.equal(p.length,4);assert.ok(p[0].deny.includes(flags.ViewChannel));assert.ok(p[0].deny.includes(flags.ManageRoles));assert.ok(p.find(x=>x.id===leader).allow.includes(flags.ViewChannel));assert.ok(!p.find(x=>x.id===removed));assert.equal(mod.nameFor(base),'tribu-les-impossibles-astraeos')});
+test('explicit private permission set excludes outsiders and category roles',()=>{const p=mod.overwrites(g,bot,base);assert.equal(p.length,4);assert.ok(p[0].deny.includes(flags.ViewChannel));assert.ok(p[0].deny.includes(flags.ManageRoles));assert.ok(p.find(x=>x.id===leader).allow.includes(flags.ViewChannel));assert.ok(!p.find(x=>x.id===removed));assert.equal(mod.nameFor(base),'tribu-les-impossibles')});
 test('create, update, remove member and archive without duplicates or deleting user messages',async()=>{
  const channels=new Map();let sends=0,edits=0,created=0,pins=0;let msg;
  const cacheFor=p=>new Map(p.map(x=>[x.id,{type:x.type,allow:{bitfield:resolve(x.allow||[])},deny:{bitfield:resolve(x.deny||[])}}]));
@@ -31,3 +31,5 @@ test('recognized Admin role sees all and may manage, normal members do not gain 
  const readOnly=mod.overwrites(g,bot,base,{...c,roles:[{id:admin,write:false,manage:false}]});
  assert.deepEqual(readOnly.find(x=>x.id===admin).allow,[flags.ViewChannel,flags.ReadMessageHistory]);
 });
+
+test('single private fiche includes independent coordinates for every map',()=>{const p=mod.payload({...base,locations:[{map:'ASTRAEOS',baseLat:45,baseLon:70},{map:'RAGNAROK',outLat:11,outLon:22},{map:'DRAGONTOPIA'}]});assert.match(p.embeds[0].description,/ASTRAEOS[\s\S]*45 \/ 70[\s\S]*RAGNAROK[\s\S]*11 \/ 22[\s\S]*DRAGONTOPIA/);assert.match(p.components[0].components[0].custom_id,/tribe-edit/)});
