@@ -129,10 +129,10 @@ async function handle(i){
  if(!guild||i.guildId!==guild){await i.reply({content:'Le marché CMD est réservé au Discord configuré.',flags:MessageFlags.Ephemeral});return true}
  if(button&&i.customId===prefix+'link'){await i.showModal({custom_id:prefix+'link-code',title:'Lier Shop & Auctions',components:[{type:1,components:[{type:4,custom_id:'code',label:'Code du jeu à six caractères',style:1,min_length:6,max_length:6,required:true}]}]});return true}
  if(isMarket&&i.commandName==='tribu-creer'){
-  const o=i.options,seed=['Moi | '+(o.getString('joueur')||''),...[1,2,3].map(n=>o.getUser('membre'+n)).filter(Boolean).map(u=>u.id+' | ')].join('\n');
-  await tribeForm.open(i,{op:'create',map:o.getString('carte')||'ASTRAEOS',name:o.getString('nom',true),playerName:o.getString('joueur')||''},o.getAttachment('capture'),seed);return true;
+  const o=i.options,selected=[1,2,3].map(n=>o.getUser('membre'+n)).filter(u=>u&&!u.bot&&u.id!==i.user.id).map(u=>({discordId:u.id,playerName:''}));
+  await tribeForm.open(i,{op:'create',map:o.getString('carte')||'ASTRAEOS',name:o.getString('nom',true),playerName:o.getString('joueur')||'',members:[...new Map(selected.map(x=>[x.discordId,x])).values()]},o.getAttachment('capture'));return true;
  }
- if(button&&i.customId===prefix+'tribe-create'){await tribeForm.open(i,{op:'create',map:'ASTRAEOS'},null,'Tribu : \nMoi | ');return true}
+ if(button&&i.customId===prefix+'tribe-create'){await tribeForm.open(i,{op:'create',map:'ASTRAEOS'},null);return true}
  if(button&&i.customId.startsWith(prefix+'tribe-edit:')){await tribeForm.open(i,{op:'edit',id:i.customId.slice((prefix+'tribe-edit:').length)});return true}
  if(isMarket&&i.commandName==='tribu-modifier'&&i.options.data.every(x=>x.name==='fiche')){await tribeForm.open(i,{op:'edit',id:i.options.getString('fiche',true)});return true}
  await i.deferReply({flags:MessageFlags.Ephemeral});
