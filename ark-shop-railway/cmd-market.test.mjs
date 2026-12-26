@@ -40,8 +40,10 @@ test('market uses native balances, protects linked accounts, tribe coordinates a
  assert.equal((await m('offers')).items[0].map,'RAGNAROK');
  assert.equal((await m('buy',{id:1})).status,409);
  assert.equal((await m('balance')).coins,42);
- const created=await tribe('create',{map:'RAGNAROK',name:'Les Impossibles',playerName:'Mimi'});
- assert.equal(created.status,200);const id=created.item.id;
+ assert.equal((await tribe('create',{map:'RAGNAROK',name:'Bad',baseLat:45})).status,400);
+ const created=await tribe('create',{map:'RAGNAROK',name:'Les Impossibles',playerName:'Mimi',baseLat:45,baseLon:70,outLat:11.2,outLon:33.4,locations:[{map:'ASTRAEOS',baseLat:12,baseLon:34,outLat:56,outLon:78},{map:'DRAGONTOPIA',baseLat:90,baseLon:10}],recruiting:true,description:'Bienvenue',members:[{discordId:member,playerName:'Ghost'}]});
+ assert.equal(created.status,200);const id=created.item.id;assert.equal(created.item.baseLat,45);assert.equal(created.item.outLon,33.4);assert.equal(created.item.recruiting,true);assert.equal(created.item.members.length,2);assert.equal(created.item.locations.length,3);assert.equal(created.item.locations.find(x=>x.map==='ASTRAEOS').outLon,78);assert.equal(created.item.locations.find(x=>x.map==='DRAGONTOPIA').baseLat,90);
+ assert.equal((await tribe('create',{map:'RAGNAROK',name:'Autre',members:[{discordId:member,playerName:'Ghost'}]},outsider)).status,409);
  assert.equal((await tribe('create',{map:'RAGNAROK',name:'Autre'})).status,409);
  assert.equal((await tribe('edit',{id,baseLat:45,baseLon:70,recruiting:true,description:'Bienvenue'})).status,200);
  assert.equal((await tribe('get',{id},outsider)).status,404);
@@ -52,6 +54,7 @@ test('market uses native balances, protects linked accounts, tribe coordinates a
  assert.equal((await tribe('discord-sync-get',{id,verifiedAdmin:true},outsider)).item.baseLat,45);
  assert.equal((await tribe('recruiting',{},outsider)).items[0].baseLat,undefined);
  assert.equal((await tribe('add',{id,member,playerName:'Ghost'})).status,200);
+ const amended=await tribe('edit',{id,outLat:24,outLon:35,locations:[{map:'ASTRAEOS',baseLat:20,baseLon:21}],members:[{discordId:actor,playerName:'Mimi1236'}]});assert.equal(amended.item.outLat,24);assert.equal(amended.item.members.find(m=>m.discordId===actor).playerName,'Mimi1236');assert.equal(amended.item.members.length,2);assert.equal(amended.item.locations.find(x=>x.map==='ASTRAEOS').outLon,78);assert.equal(amended.item.locations.find(x=>x.map==='ASTRAEOS').baseLat,20);
  assert.equal((await tribe('get',{id},member)).item.baseLat,45);
  assert.ok((await tribe('discord-sync-index',{verifiedAdmin:true},outsider)).items[0].updated>idx.items[0].updated);
  assert.equal((await tribe('edit',{id,baseLat:11,baseLon:11},member)).status,403);

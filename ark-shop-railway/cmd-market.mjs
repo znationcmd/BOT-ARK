@@ -71,12 +71,29 @@ function createMarket(db,env){
 }
 function createTribes(dir,env){
  let db;
- function open(){if(db)return db;db=new DatabaseSync(join(dir,'cmd-market-tribes.sqlite'));db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS tribes(id TEXT PRIMARY KEY,map TEXT NOT NULL,name TEXT NOT NULL,name_key TEXT NOT NULL,leader TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',recruiting INTEGER NOT NULL DEFAULT 0,base_lat REAL,base_lon REAL,out_lat REAL,out_lon REAL,image TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL,UNIQUE(map,name_key)); CREATE TABLE IF NOT EXISTS tribe_members(tribe_id TEXT NOT NULL REFERENCES tribes(id) ON DELETE CASCADE,discord_id TEXT NOT NULL,player_name TEXT NOT NULL DEFAULT '',PRIMARY KEY(tribe_id,discord_id));");return db;}
+ function open(){if(db)return db;db=new DatabaseSync(join(dir,'cmd-market-tribes.sqlite'));db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS tribes(id TEXT PRIMARY KEY,map TEXT NOT NULL,name TEXT NOT NULL,name_key TEXT NOT NULL,leader TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',recruiting INTEGER NOT NULL DEFAULT 0,base_lat REAL,base_lon REAL,out_lat REAL,out_lon REAL,image TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL,UNIQUE(map,name_key)); CREATE TABLE IF NOT EXISTS tribe_members(tribe_id TEXT NOT NULL REFERENCES tribes(id) ON DELETE CASCADE,discord_id TEXT NOT NULL,player_name TEXT NOT NULL DEFAULT '',PRIMARY KEY(tribe_id,discord_id)); CREATE TABLE IF NOT EXISTS tribe_locations(tribe_id TEXT NOT NULL REFERENCES tribes(id) ON DELETE CASCADE,map TEXT NOT NULL,base_lat REAL,base_lon REAL,out_lat REAL,out_lon REAL,PRIMARY KEY(tribe_id,map)); INSERT OR IGNORE INTO tribe_locations(tribe_id,map,base_lat,base_lon,out_lat,out_lon) SELECT id,map,base_lat,base_lon,out_lat,out_lon FROM tribes;");return db;}
  const permission=(d,r,actor,admin)=>admin||r.leader===actor||!!one(d,'SELECT 1 FROM tribe_members WHERE tribe_id=? AND discord_id=?',r.id,actor);
- function full(d,r,actor,admin){return {id:r.id,map:r.map,name:r.name,leader:r.leader,description:r.description,recruiting:!!r.recruiting,baseLat:r.base_lat,baseLon:r.base_lon,outLat:r.out_lat,outLon:r.out_lon,image:r.image||null,updated:r.updated,canEdit:admin||r.leader===actor,members:list(d,'SELECT discord_id AS discordId,player_name AS playerName FROM tribe_members WHERE tribe_id=? ORDER BY discord_id',r.id)}}
+ function full(d,r,actor,admin){const stored=list(d,'SELECT map,base_lat AS baseLat,base_lon AS baseLon,out_lat AS outLat,out_lon AS outLon FROM tribe_locations WHERE tribe_id=?',r.id);const locations=MAPS.map(map=>stored.find(x=>x.map===map)||{map,baseLat:null,baseLon:null,outLat:null,outLon:null});return {locations,id:r.id,map:r.map,name:r.name,leader:r.leader,description:r.description,recruiting:!!r.recruiting,baseLat:r.base_lat,baseLon:r.base_lon,outLat:r.out_lat,outLon:r.out_lon,image:r.image||null,updated:r.updated,canEdit:admin||r.leader===actor,members:list(d,'SELECT discord_id AS discordId,player_name AS playerName FROM tribe_members WHERE tribe_id=? ORDER BY discord_id',r.id)}}
  const coord=(x)=>x===null||x===''||x===undefined?null:typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=100?x:NaN;
  const imageValid=s=>{if(typeof s!=='string'||s.length>1400000)return false;if(!s)return true;const m=s.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);if(!m)return false;const b=Buffer.from(m[2],'base64');if(b.length>1000000||b.toString('base64')!==m[2])return false;return m[1]==='png'?b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):m[1]==='jpeg'?b[0]===255&&b[1]===216&&b[2]===255:b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP'};
  const memberMap=(d,id,map,except='')=>one(d,'SELECT 1 FROM tribe_members m JOIN tribes t ON t.id=m.tribe_id WHERE m.discord_id=? AND t.map=? AND t.id<>?',id,map,except);
+ const locationInput=(b,map,legacy,d,id)=>{
+  const present=b.locations===undefined?[]:b.locations;
+  if(!Array.isArray(present)||present.length>3)return null;
+  const seen=new Set(),out=[];
+  for(const x of present){if(!x||!MAPS.includes(x.map)||seen.has(x.map))return null;seen.add(x.map);const prior=id?one(d,'SELECT base_lat AS baseLat,base_lon AS baseLon,out_lat AS outLat,out_lon AS outLon FROM tribe_locations WHERE tribe_id=? AND map=?',id,x.map):null;const c=['baseLat','baseLon','outLat','outLon'].map(k=>coord(x[k]===undefined?prior?.[k]:x[k]));if(c.some(Number.isNaN)||(c[0]===null)!==(c[1]===null)||(c[2]===null)!==(c[3]===null))return null;out.push({map:x.map,c})}
+  if(!seen.has(map)&&legacy)out.push({map,c:legacy});
+  return out;
+ };
+ const saveLocations=(d,id,locations)=>{for(const x of locations)run(d,'INSERT INTO tribe_locations(tribe_id,map,base_lat,base_lon,out_lat,out_lon) VALUES(?,?,?,?,?,?) ON CONFLICT(tribe_id,map) DO UPDATE SET base_lat=excluded.base_lat,base_lon=excluded.base_lon,out_lat=excluded.out_lat,out_lon=excluded.out_lon',id,x.map,...x.c)};
+ const membersInput=b=>{
+  if(b.members===undefined)return [];
+  if(!Array.isArray(b.members)||b.members.length>30)return null;
+  const seen=new Set(),out=[];
+  for(const m of b.members){if(!m||!validId(m.discordId)||seen.has(m.discordId)||typeof m.playerName!=='string'||m.playerName.length>100)return null;seen.add(m.discordId);out.push({discordId:m.discordId,playerName:clean(m.playerName,100)})}
+  return out;
+ };
+ const saveMembers=(d,id,members)=>{for(const m of members)run(d,'INSERT INTO tribe_members(tribe_id,discord_id,player_name) VALUES(?,?,?) ON CONFLICT(tribe_id,discord_id) DO UPDATE SET player_name=CASE WHEN excluded.player_name<>\'\' THEN excluded.player_name ELSE tribe_members.player_name END',id,m.discordId,m.playerName)};
  return async(b,actor)=>{
   const d=open(),admin=founders(env).has(actor)||b.verifiedAdmin===true,op=b.op;
   // Internal reconciliation is available only to the authenticated bot/server bridge,
@@ -99,9 +116,15 @@ function createTribes(dir,env){
    if(!MAPS.includes(map)||!name)return error('Carte et nom de tribu requis.');
    return transaction(d,()=>{
     if(memberMap(d,actor,map))return error('Tu appartiens déjà à une tribu sur cette carte.',409);
-    if(one(d,'SELECT 1 FROM tribes WHERE map=? AND name_key=?',map,name.toLocaleLowerCase('fr')))return error('Cette tribu existe déjà sur la carte.',409);
-    const id=randomUUID();run(d,'INSERT INTO tribes(id,map,name,name_key,leader,updated) VALUES(?,?,?,?,?,?)',id,map,name,name.toLocaleLowerCase('fr'),actor,stamp());
-    run(d,'INSERT INTO tribe_members(tribe_id,discord_id,player_name) VALUES(?,?,?)',id,actor,clean(b.playerName,100));
+    if(one(d,'SELECT 1 FROM tribes WHERE name_key=?',name.toLocaleLowerCase('fr')))return error('Cette tribu existe déjà. Complète sa fiche pour les autres cartes.',409);
+    const c=['baseLat','baseLon','outLat','outLon'].map(k=>coord(b[k]));
+    if(c.some(Number.isNaN)||(c[0]===null)!==(c[1]===null)||(c[2]===null)!==(c[3]===null))return error('Coordonnées par paires entre 0 et 100.');
+    const locations=locationInput(b,map,c);if(!locations)return error('Coordonnées des cartes invalides.');const primary=locations.find(x=>x.map===map)?.c||c;
+    const image=b.image===undefined?'':b.image;if(!imageValid(image))return error('Image PNG, JPEG ou WebP de 1 Mo maximum.');
+    const members=membersInput(b);if(!members)return error('Membres Discord invalides (30 maximum).');
+    if(members.some(m=>memberMap(d,m.discordId,map)))return error('Un membre appartient déjà à une tribu sur cette carte.',409);
+    const id=randomUUID();run(d,'INSERT INTO tribes(id,map,name,name_key,leader,description,recruiting,base_lat,base_lon,out_lat,out_lon,image,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',id,map,name,name.toLocaleLowerCase('fr'),actor,clean(b.description,1000),b.recruiting===true?1:0,...primary,image,stamp());saveLocations(d,id,locations);
+    run(d,'INSERT INTO tribe_members(tribe_id,discord_id,player_name) VALUES(?,?,?)',id,actor,clean(b.playerName,100));saveMembers(d,id,members);
     return ok({kind:'tribe',item:full(d,one(d,'SELECT * FROM tribes WHERE id=?',id),actor,admin)});
    });
   }
@@ -114,9 +137,13 @@ function createTribes(dir,env){
     const name=b.name===undefined?r.name:clean(b.name,60),description=b.description===undefined?r.description:clean(b.description,1000),recruiting=b.recruiting===undefined?r.recruiting:b.recruiting===true?1:0;
     const c=['baseLat','baseLon','outLat','outLon'].map((k,i)=>b[k]===undefined?[r.base_lat,r.base_lon,r.out_lat,r.out_lon][i]:coord(b[k]));
     if(!name||c.some(Number.isNaN)||(c[0]===null)!==(c[1]===null)||(c[2]===null)!==(c[3]===null))return error('Nom requis et coordonnées par paires entre 0 et 100.');
-    if(one(d,'SELECT 1 FROM tribes WHERE map=? AND name_key=? AND id<>?',r.map,name.toLocaleLowerCase('fr'),id))return error('Nom déjà utilisé sur cette carte.',409);
+    if(name.toLocaleLowerCase('fr')!==r.name_key&&one(d,'SELECT 1 FROM tribes WHERE name_key=? AND id<>?',name.toLocaleLowerCase('fr'),id))return error('Nom déjà utilisé sur cette carte.',409);
+    const locations=locationInput(b,r.map,c,d,id);if(!locations)return error('Coordonnées des cartes invalides.');const primary=locations.find(x=>x.map===r.map)?.c||c;
     const image=b.image===undefined?r.image:b.image;if(!imageValid(image))return error('Image PNG, JPEG ou WebP de 1 Mo maximum.');
-    run(d,'UPDATE tribes SET name=?,name_key=?,description=?,recruiting=?,base_lat=?,base_lon=?,out_lat=?,out_lon=?,image=?,updated=MAX(updated+1,?) WHERE id=?',name,name.toLocaleLowerCase('fr'),description,recruiting,...c,image,stamp(),id);
+    const members=membersInput(b);if(!members)return error('Membres Discord invalides (30 maximum).');
+    if(members.some(m=>memberMap(d,m.discordId,r.map,id)))return error('Un membre appartient déjà à une autre tribu sur cette carte.',409);
+    saveMembers(d,id,members);saveLocations(d,id,locations);
+    run(d,'UPDATE tribes SET name=?,name_key=?,description=?,recruiting=?,base_lat=?,base_lon=?,out_lat=?,out_lon=?,image=?,updated=MAX(updated+1,?) WHERE id=?',name,name.toLocaleLowerCase('fr'),description,recruiting,...primary,image,stamp(),id);
    }else if(op==='add'){
     if(!validId(b.member))return error('Identifiant Discord du membre invalide.');
     if(memberMap(d,b.member,r.map,id))return error('Ce membre appartient déjà à une tribu sur la carte.',409);
