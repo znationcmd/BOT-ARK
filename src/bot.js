@@ -192,6 +192,16 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  ready.catch(()=>{});await candidate.login(token);await ready;
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
  try{const route=Routes.applicationCommands(id),defs=commands(),existing=await rest.get(route),known=new Set(defs.map(x=>(x.type||1)+':'+x.name));const preserved=existing.filter(x=>!known.has((x.type||1)+':'+x.name)).map(x=>Object.fromEntries(Object.entries(x).filter(([k])=>['type','name','name_localizations','description','description_localizations','options','default_member_permissions','dm_permission','nsfw','integration_types','contexts'].includes(k))));const registered=await rest.put(route,{body:[...defs,...preserved]});const marketNames=new Set(cmdMarket.commands().map(c=>c.toJSON().name));console.log('CMD Market Discord registration '+(Array.isArray(registered)?registered.filter(c=>marketNames.has(c.name)).length:'unknown')+'/'+marketNames.size);Promise.all([cmdMarket.request('market',client.user.id,{op:'summary'}),cmdMarket.request('tribe',client.user.id,{op:'recruiting'})]).then(([market,tribe])=>console.log('CMD Market bridge health market='+market.status+' tribe='+tribe.status+' ok='+Boolean(market.data?.ok&&tribe.data?.ok))).catch(()=>console.warn('CMD Market bridge probe failed'))}catch(e){lastError='discordCommands';console.error('BOT ARK · commandes Discord :',e.code||e.message||e.name)}
+ try{
+  const marketGuild=String(process.env.RCON_GUILD_ID||process.env.CMD_SEASON_GUILD_ID||'');
+  if(marketGuild&&client.guilds.cache.has(marketGuild)){
+   const route=Routes.applicationGuildCommands(id,marketGuild),defs=cmdMarket.commands().map(c=>{const {dm_permission,contexts,integration_types,...d}=c.toJSON();return d});
+   let n=0;for(const d of defs){await rest.post(route,{body:d});n++}
+   const live=await rest.get(route),names=new Set(defs.map(c=>c.name));
+   console.log('CMD Market guild registration '+live.filter(c=>names.has(c.name)).length+'/'+n+' guild='+marketGuild);
+  }else console.warn('CMD Market configured guild not joined');
+ }catch(e){console.error('CMD Market guild registration failed',e.code||e.name)}
+ cmdMarket.refreshPanels(client).catch(e=>console.warn('CMD Market panel restore failed',e.code||e.name));
  for(const g of client.guilds.cache.values())await s.guild(g.id,g.name);
  if(credentials)await db.query("INSERT INTO ark_system(key,value) VALUES('discord',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[vault.encrypt(JSON.stringify({token,clientId:id}))]);
  return status();
@@ -199,6 +209,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
 let auditRunning=false;
 async function flushAudit(){if(auditRunning||!client?.isReady())return;auditRunning=true;try{const rows=await db.all("SELECT a.*,g.config->>'audit_channel_id' AS channel FROM ark_audit a JOIN ark_guilds g ON g.id=a.guild_id WHERE a.discord_sent=false AND a.created_at>NOW()-INTERVAL '1 day' AND COALESCE(g.config->>'audit_channel_id','')<>'' ORDER BY a.id LIMIT 20");for(const row of rows){try{const channel=await client.channels.fetch(row.channel);if(channel?.guildId!==row.guild_id||!channel.isTextBased())continue;await channel.send({content:`**BOT ARK · ${row.action}**\n${row.actor} · ${new Date(row.created_at).toISOString()}`,allowedMentions:{parse:[]}});await db.query('UPDATE ark_audit SET discord_sent=true WHERE id=$1',[row.id]);}catch(e){console.error('Journal Discord :',e.code||e.name)}}}finally{auditRunning=false}}
 const auditTimer=setInterval(()=>flushAudit().catch(()=>{}),60000);auditTimer.unref();
+const marketPanelTimer=setInterval(()=>cmdMarket.refreshPanels(client).catch(()=>{}),120000);marketPanelTimer.unref();
 const moduleTimer=setInterval(()=>modules.tick(client).catch(()=>{}),60000);moduleTimer.unref();
-module.exports={start,status,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{clearInterval(auditTimer);clearInterval(moduleTimer);client?.destroy()}};
+module.exports={start,status,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
 

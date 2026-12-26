@@ -1,9 +1,10 @@
 const {SlashCommandBuilder,MessageFlags,PermissionFlagsBits}=require('discord.js');
+const db=require('./db');
 const BACKEND='https://cmd-ark-shop-backend-production.up.railway.app';
 const PORTAL='https://cmd-ark-portail-production.up.railway.app/marche';
 const prefix='cmd-market:';
 const names={
- 'marche-panneau':'Panneau privé du marché Shop & Auctions','marche-lier':'Lier le compte du marché avec son code officiel à 6 caractères','marche-delier':'Vérifier la dissociation du compte du marché','marche-solde':'Voir ton solde officiel de Coins','marche-offres':'Voir les offres réelles des joueurs','marche-acheter':'Acheter une offre si la livraison est autorisée','marche-encheres':'Voir les enchères actives','marche-encherir':'Enchérir si la livraison est autorisée','marche-boutique':'Voir la boutique officielle','marche-achat-boutique':'Acheter dans la boutique si la livraison est autorisée','marche-roue':'Voir les lots et le prix de la roue','marche-tourner':'Tourner la roue si la livraison est autorisée','marche-loterie':'Voir la loterie officielle','marche-historique':'Voir ton historique de transactions','marche-boite':'Voir ta boîte aux lettres officielle',
+ 'marche-panneau':'Publier ou actualiser le panneau permanent du marché (administration)','marche-lier':'Lier le compte du marché avec son code officiel à 6 caractères','marche-delier':'Vérifier la dissociation du compte du marché','marche-solde':'Voir ton solde officiel de Coins','marche-offres':'Voir les offres réelles des joueurs','marche-acheter':'Acheter une offre si la livraison est autorisée','marche-encheres':'Voir les enchères actives','marche-encherir':'Enchérir si la livraison est autorisée','marche-boutique':'Voir la boutique officielle','marche-achat-boutique':'Acheter dans la boutique si la livraison est autorisée','marche-roue':'Voir les lots et le prix de la roue','marche-tourner':'Tourner la roue si la livraison est autorisée','marche-loterie':'Voir la loterie officielle','marche-historique':'Voir ton historique de transactions','marche-boite':'Voir ta boîte aux lettres officielle',
  'tribu-creer':'Créer une fiche tribu sur une carte','tribu-modifier':'Modifier ta fiche tribu','tribu-consulter':'Consulter tes fiches tribu privées','tribu-membres':'Gérer les membres de ta tribu','tribu-recrutement':'Rechercher ou modifier le recrutement','tribu-supprimer':'Supprimer une fiche tribu avec confirmation'
 };
 const operations={'marche-delier':'unlink','marche-solde':'balance','marche-offres':'offers','marche-acheter':'buy','marche-encheres':'auctions','marche-encherir':'bid','marche-boutique':'shop','marche-achat-boutique':'shopBuy','marche-roue':'wheel','marche-tourner':'spin','marche-loterie':'lottery','marche-historique':'history','marche-boite':'mail'};
@@ -53,6 +54,43 @@ function format(d){
 }
 const panelButtons=[['balance','💰 Mon compte'],['tribe','🏠 Ma base'],['shop','🛒 Boutique'],['offers','📦 Offres des joueurs'],['auctions','🔨 Enchères'],['wheel','🎡 Roue de la fortune'],['lottery','🎟️ Loterie'],['mail','📬 Boîte aux lettres'],['history','📜 Historique'],['link','🔗 Lier mon compte'],['summary','🔄 Actualiser']];
 const panel=()=>[panelButtons.slice(0,4),panelButtons.slice(4,8),panelButtons.slice(8)].map(row=>({type:1,components:row.map(([id,label])=>({type:2,style:id==='summary'?1:2,custom_id:prefix+id,label}))}));
+const guildId=()=>String(process.env.RCON_GUILD_ID||process.env.CMD_SEASON_GUILD_ID||'');
+const panelKey=(guild,channel)=>'cmd_market_panel:'+guild+':'+channel;
+// Never put a player's balance, mailbox, coordinates or linked account into a public message.
+function publicPayload(d){
+ const description=['Le marché de CMD EXTINCTION ARK — Astraeos, Ragnarok et Dragontopia.','Consulte les offres, enchères, la boutique et les récompenses. Ton compte et ta fiche tribu restent privés.',d?.ok?'Offres : '+Number(d.offers||0)+' · Enchères : '+Number(d.auctions||0):'⚠️ Marché temporairement indisponible.','Actualisation automatique toutes les deux minutes.'].join('\n\n');
+ return {embeds:[{title:'CMD EXTINCTION ARK — SHOP & AUCTIONS',color:0x7357d6,description,timestamp:new Date().toISOString()}],components:panel(),allowedMentions:{parse:[]}};
+}
+const locks=new Map();
+async function ensurePanel(client,channelId,create=true){
+ const guild=guildId(),key=panelKey(guild,channelId);
+ if(!guild||!/^\d{15,22}$/.test(channelId))throw Error('invalid channel');
+ if(locks.has(key))return locks.get(key);
+ const work=(async()=>{
+  const channel=await client.channels.fetch(channelId);
+  if(channel?.guildId!==guild||![0,5].includes(channel.type))throw Error('invalid channel');
+  const r=await request('market',client.user.id,{op:'summary'});
+  const payload=publicPayload(r.data);
+  const old=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
+  let msg;
+  if(old){try{msg=await channel.messages.fetch(old.value)}catch(e){if(Number(e.code)!==10008)throw e}}
+  if(msg&&msg.author.id!==client.user.id)throw Error('invalid panel owner');
+  if(msg)await msg.edit(payload);
+  else if(create||old){msg=await channel.send(payload);await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,msg.id]);}
+  if(!msg)throw Error('panel not found');
+  let pinned=msg.pinned===true;
+  if(!pinned){try{await msg.pin();pinned=true}catch(e){console.warn('CMD Market panel pin unavailable',e.code||e.name)}}
+  return {id:msg.id,url:msg.url,pinned};
+ })();
+ locks.set(key,work);
+ try{return await work}finally{locks.delete(key)}
+}
+let refreshing=false;
+async function refreshPanels(client){
+ if(refreshing||!client?.isReady()||!guildId())return;
+ refreshing=true;
+ try{const pre='cmd_market_panel:'+guildId()+':';const saved=await db.all('SELECT key FROM ark_system WHERE key LIKE $1',[pre+'%']);for(const row of saved){try{await ensurePanel(client,row.key.slice(pre.length),false)}catch(e){console.warn('CMD Market panel refresh unavailable',e.code||e.name)}}}finally{refreshing=false}
+}
 const timers=new Map();
 async function run(i,kind,body){return request(kind,i.user.id,body,{name:i.user.globalName||i.user.username,admin:i.memberPermissions?.has(PermissionFlagsBits.Administrator)===true})}
 function resultPayload(d){const p={content:format(d).slice(0,1950),allowedMentions:{parse:[]}};if(d?.kind==='tribe'&&d.item.image){const m=d.item.image.match(/^data:image\/(png|jpeg|webp);base64,(.+)$/);if(m)p.files=[{attachment:Buffer.from(m[2],'base64'),name:'base.'+m[1]}]}return p}
@@ -67,13 +105,18 @@ async function picture(file){
 async function handle(i){
  const isMarket=i.isChatInputCommand()&&Object.hasOwn(names,i.commandName),button=i.isButton()&&i.customId.startsWith(prefix),modal=i.isModalSubmit()&&i.customId===prefix+'link-code';
  if(!isMarket&&!button&&!modal)return false;
- const guild=String(process.env.RCON_GUILD_ID||process.env.CMD_SEASON_GUILD_ID||'');
+ const guild=guildId();
  if(!guild||i.guildId!==guild){await i.reply({content:'Le marché CMD est réservé au Discord configuré.',flags:MessageFlags.Ephemeral});return true}
  if(button&&i.customId===prefix+'link'){await i.showModal({custom_id:prefix+'link-code',title:'Lier Shop & Auctions',components:[{type:1,components:[{type:4,custom_id:'code',label:'Code du jeu à six caractères',style:1,min_length:6,max_length:6,required:true}]}]});return true}
  await i.deferReply({flags:MessageFlags.Ephemeral});
  try{
   if(modal){const r=await run(i,'market',{op:'link',code:i.fields.getTextInputValue('code')});await i.editReply(resultPayload(r.data));return true}
-  if((isMarket&&i.commandName==='marche-panneau')||(button&&i.customId===prefix+'summary')){
+  if(isMarket&&i.commandName==='marche-panneau'){
+   if(!i.memberPermissions?.has(PermissionFlagsBits.ManageMessages)){await i.editReply({content:'Seuls les administrateurs et gestionnaires de messages peuvent publier le panneau.'});return true}
+   const p=await ensurePanel(i.client,i.channelId);
+   await i.editReply({content:'✅ Panneau permanent publié : '+p.url+(p.pinned?' (épinglé).':' — permission d’épingler manquante pour BOT ARK.'),allowedMentions:{parse:[]}});return true;
+  }
+  if(button&&i.customId===prefix+'summary'){
    const refresh=async()=>{const r=await run(i,'market',{op:'summary'});await i.editReply({...resultPayload(r.data),components:panel()})};
    await refresh();
    const k=i.user.id;if(timers.has(k))clearInterval(timers.get(k));
@@ -105,4 +148,4 @@ async function handle(i){
   await i.editReply(p);return true;
  }catch(e){await i.editReply({content:'⚠️ '+(e.message?.startsWith('Capture')?e.message:'Action non confirmée. Réessaie.'),allowedMentions:{parse:[]}});return true}
 }
-module.exports={commands,handle,request,format};
+module.exports={commands,handle,request,format,refreshPanels,publicPayload,ensurePanel};
