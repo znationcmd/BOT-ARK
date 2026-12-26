@@ -15,10 +15,11 @@ class D1Statement {
   stmt(){return db.prepare(this.sql);}
   async first(col){const r=this.stmt().get(...this.params)||null;return col&&r?r[col]:r;}
   async all(){const results=this.stmt().all(...this.params);return {results,success:true};}
-  async run(){const r=this.stmt().run(...this.params);return {success:true,meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)}};}
+  runSync(){const r=this.stmt().run(...this.params);return {success:true,meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)}};}
+  async run(){return this.runSync();}
   async raw(){return this.stmt().all(...this.params).map(x=>Object.values(x));}
 }
-const DB={prepare(sql){return new D1Statement(sql);},async batch(stmts){db.exec('BEGIN IMMEDIATE');try{const results=[];for(const s of stmts)results.push(await s.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}},async exec(sql){db.exec(sql);return {success:true};}};
+const DB={prepare(sql){return new D1Statement(sql);},async batch(stmts){db.exec('BEGIN IMMEDIATE');try{const results=[];for(const s of stmts)results.push(s.runSync());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}},async exec(sql){db.exec(sql);return {success:true};}};
 const env={...process.env,DB};
 const shopKey=process.env.SHOP_KEY||'';
 const legacyPin=process.env.ASTRAEOS_SHOP_PIN||'';

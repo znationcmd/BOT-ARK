@@ -2404,18 +2404,26 @@ async function handle(req, env) {
     // refund, ...). Every other account keeps the database balance (the database wins).
     const cl = Math.max(0, round2(num(cloud)));
     console.log("[COINS_SYNC_IN]", JSON.stringify({player: String(player).slice(0,8), cloud:cl, server:clean(server)}));
-    const fr = await env.DB.prepare("SELECT coins FROM accounts a WHERE player=? AND ((fresh>? AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.player=a.player AND l.source<>'game')) OR (coins=0 AND ? > 0 AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.player=a.player)))")
-      .bind(player, t - 900, cl).first();
-    const st = [env.DB.prepare(`INSERT INTO accounts(player,name,coins,updated) VALUES(?,?,?,?) ON CONFLICT(player) DO UPDATE SET name=excluded.name${fr ? ", coins=excluded.coins" : ""}, fresh=0`)
-      .bind(player, clean(name), cl, t)];
-    if (fr && Math.abs(cl - num(fr.coins)) > 0.0001) st.push(env.DB.prepare("INSERT INTO ledger(player,delta,balance,reason,source,created) VALUES(?,?,?,?,'game',?)")
-      .bind(player, round2(cl - num(fr.coins)), cl, "first sync: game balance taken over", t));
-    await env.DB.batch(st);
+    // Decide and apply the one-time adoption inside the same transaction. No stale pre-read
+    // may overwrite a reward or purchase booked by another request before the batch.
+    const st = [
+      env.DB.prepare("INSERT OR IGNORE INTO accounts(player,name,coins,updated) VALUES(?,?,?,?)")
+        .bind(player, clean(name), cl, t),
+      env.DB.prepare(`INSERT INTO ledger(player,delta,balance,reason,source,created)
+        SELECT player, ROUND(?-coins,2), ?, 'first sync: game balance taken over', 'game', ?
+        FROM accounts a WHERE player=? AND ABS(?-coins)>0.0001 AND
+        ((fresh>? AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.player=a.player AND l.source<>'game'))
+        OR (coins=0 AND ?>0 AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.player=a.player)))`)
+        .bind(cl, cl, t, player, cl, t - 900, cl),
+      env.DB.prepare("UPDATE accounts SET name=?, coins=CASE WHEN changes()=1 THEN ? ELSE coins END, fresh=0 WHERE player=?")
+        .bind(clean(name), cl, player),
+    ];
+    const syncResult = await env.DB.batch(st);
     await env.DB.prepare("INSERT INTO online(player,server,seen) VALUES(?,?,?) ON CONFLICT(player) DO UPDATE SET server=excluded.server, seen=excluded.seen")
       .bind(player, clean(server), t).run();
     const cd = await env.DB.prepare("SELECT cd_key, free_at FROM cooldowns WHERE player=? AND free_at>?").bind(player, t).all();
     const finalCoins = await balance(env, player);
-    console.log("[COINS_SYNC_OUT]", JSON.stringify({player:String(player).slice(0,8), cloud:cl, final:finalCoins, adopted:!!fr}));
+    console.log("[COINS_SYNC_OUT]", JSON.stringify({player:String(player).slice(0,8), cloud:cl, final:finalCoins, adopted:syncResult[1].meta.changes===1}));
     return ok(finalCoins, cd.results.map((c) => `${clean(c.cd_key).replace(/[,=]/g, " ")}=${c.free_at}`).join(","));
   }
 
