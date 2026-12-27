@@ -1,0 +1,6 @@
+'use strict';
+const db=require('./db');
+const epoch=Date.UTC(2026,11,27),duration=90*86400000;
+async function ensure(g,now=Date.now()){if(g!==process.env.RCON_GUILD_ID||!/^\d{15,22}$/.test(g||''))return;return db.tx(async()=>{const guild=await db.one('SELECT id FROM ark_guilds WHERE id=$1 FOR UPDATE',[g]);if(!guild)return;const active=await db.one("SELECT id FROM ark_seasons WHERE guild_id=$1 AND status='published' AND starts_at<=$2 AND ends_at>$2",[g,new Date(now)]);if(active)return active;const n=Math.max(0,Math.floor((now-epoch)/duration)),start=new Date(epoch+n*duration),end=new Date(+start+duration);const overlap=await db.one("SELECT id FROM ark_seasons WHERE guild_id=$1 AND status='published' AND starts_at<$3 AND ends_at>$2",[g,start,end]);if(overlap)return;return db.one("INSERT INTO ark_seasons(guild_id,name,starts_at,ends_at,xp_per_tier,status) VALUES($1,$2,$3,$4,1500,'published') RETURNING id",[g,'Season Pass commun — Cycle '+(n+1),start,end]);});}
+function start(){let stopped=false,timer;async function run(){try{await ensure(process.env.RCON_GUILD_ID)}catch(e){console.warn('ARK common cycle',e.code||e.name)}finally{if(!stopped){timer=setTimeout(run,60000);timer.unref?.()}}}timer=setTimeout(run,5000);timer.unref?.();return ()=>{stopped=true;clearTimeout(timer)}}
+module.exports={ensure,start};
