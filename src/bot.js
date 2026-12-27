@@ -6,6 +6,7 @@ const discordTools=require('./discord-tools');
 const modules=require('./modules');
 const coffre=require('./coffre-discord');
 const cmdMarket=require('./cmd-market');
+const passwordPanel=require('./join-password-panel');
 const tribeDiscord=require('./tribe-discord');
 let client=null,applicationId='',lastError=null,connecting=false;
 const langFrom=locale=>({fr:'fr',de:'de',it:'it',ru:'ru','es-ES':'es','es-419':'es'}[locale]||'en');
@@ -162,7 +163,7 @@ async function createTicketChannel(ticket){if(!client?.isReady())return ticket;r
 async function closeTicketChannel(ticket){if(!client?.isReady()||!ticket.channel_id)return;const channel=await client.channels.fetch(ticket.channel_id);if(!channel)return;await channel.permissionOverwrites.edit(ticket.user_id,{SendMessages:false});await channel.setName('closed-'+ticket.id);}
 async function mirrorMessage(ticket,name,body){if(!client?.isReady()||!ticket.channel_id)return;const channel=await client.channels.fetch(ticket.channel_id);await channel.send({content:`**${name.slice(0,100)}**\n${body}`.slice(0,2000),allowedMentions:{parse:[]}})}
 async function deliverRole(claim){if(claim.reward.kind!=='role'||!client?.isReady())return false;const guild=await client.guilds.fetch(claim.guild_id);const role=await guild.roles.fetch(claim.reward.role_id);if(!role||role.managed||role.id===guild.id)fail('discordError');const member=await guild.members.fetch(claim.user_id);await member.roles.add(role);await s.deliverReward(claim.guild_id,'BOT ARK',claim.id);return true}
-async function onInteraction(i){if(await cmdMarket.handle(i))return;if(await coffre.onInteraction(i))return;if(!i.isChatInputCommand()||!i.guildId)return;await i.deferReply({flags:MessageFlags.Ephemeral});const g=i.guildId,user=i.user.id;await s.guild(g,i.guild.name);await s.member(g,user,i.user.username);const config=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',[g])).config;const lang=config.language||langFrom(i.locale);const tr=key=>t(lang,key);const base=String(process.env.PUBLIC_BASE_URL||'').replace(/\/$/,'');let content='';
+async function onInteraction(i){if(await passwordPanel.handle(i))return;if(await cmdMarket.handle(i))return;if(await coffre.onInteraction(i))return;if(!i.isChatInputCommand()||!i.guildId)return;await i.deferReply({flags:MessageFlags.Ephemeral});const g=i.guildId,user=i.user.id;await s.guild(g,i.guild.name);await s.member(g,user,i.user.username);const config=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',[g])).config;const lang=config.language||langFrom(i.locale);const tr=key=>t(lang,key);const base=String(process.env.PUBLIC_BASE_URL||'').replace(/\/$/,'');let content='';
  try{
  if(await modules.handle(i,client))return;
  switch(i.commandName){
@@ -202,6 +203,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  const ready=new Promise((resolve,reject)=>{readyTimeout=setTimeout(()=>reject(Error('timeout')),20000);candidate.once('clientReady',()=>{clearTimeout(readyTimeout);resolve()});});
  ready.catch(()=>{});await candidate.login(token);await ready;
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
+ passwordPanel.ensure(client,db).catch(e=>console.warn('ARK password panel unavailable',e.code||e.name));
  tribeDiscord.sync(client,cmdMarket.request).catch(()=>{});
  try{const route=Routes.applicationCommands(id),defs=commands(),existing=await rest.get(route),known=new Set(defs.map(x=>(x.type||1)+':'+x.name));const preserved=existing.filter(x=>!known.has((x.type||1)+':'+x.name)).map(x=>Object.fromEntries(Object.entries(x).filter(([k])=>['type','name','name_localizations','description','description_localizations','options','default_member_permissions','dm_permission','nsfw','integration_types','contexts'].includes(k))));const registered=await rest.put(route,{body:[...defs,...preserved]});const marketNames=new Set(cmdMarket.commands().map(c=>c.toJSON().name));console.log('CMD Market Discord registration '+(Array.isArray(registered)?registered.filter(c=>marketNames.has(c.name)).length:'unknown')+'/'+marketNames.size);Promise.all([cmdMarket.request('market',client.user.id,{op:'summary'}),cmdMarket.request('tribe',client.user.id,{op:'recruiting'})]).then(([market,tribe])=>console.log('CMD Market bridge health market='+market.status+' tribe='+tribe.status+' ok='+Boolean(market.data?.ok&&tribe.data?.ok))).catch(()=>console.warn('CMD Market bridge probe failed'))}catch(e){lastError='discordCommands';console.error('BOT ARK · commandes Discord :',e.code||e.message||e.name)}
  try{
@@ -221,7 +223,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
 let auditRunning=false;
 async function flushAudit(){if(auditRunning||!client?.isReady())return;auditRunning=true;try{const rows=await db.all("SELECT a.*,g.config->>'audit_channel_id' AS channel FROM ark_audit a JOIN ark_guilds g ON g.id=a.guild_id WHERE a.discord_sent=false AND a.created_at>NOW()-INTERVAL '1 day' AND COALESCE(g.config->>'audit_channel_id','')<>'' ORDER BY a.id LIMIT 20");for(const row of rows){try{const channel=await client.channels.fetch(row.channel);if(channel?.guildId!==row.guild_id||!channel.isTextBased())continue;await channel.send({content:`**BOT ARK · ${row.action}**\n${row.actor} · ${new Date(row.created_at).toISOString()}`,allowedMentions:{parse:[]}});await db.query('UPDATE ark_audit SET discord_sent=true WHERE id=$1',[row.id]);}catch(e){console.error('Journal Discord :',e.code||e.name)}}}finally{auditRunning=false}}
 const auditTimer=setInterval(()=>flushAudit().catch(()=>{}),60000);auditTimer.unref();
-const marketPanelTimer=setInterval(()=>{cmdMarket.refreshPanels(client).catch(()=>{});tribeDiscord.sync(client,cmdMarket.request).catch(()=>{})},120000);marketPanelTimer.unref();
+const marketPanelTimer=setInterval(()=>{passwordPanel.ensure(client,db).catch(()=>{});cmdMarket.refreshPanels(client).catch(()=>{});tribeDiscord.sync(client,cmdMarket.request).catch(()=>{})},120000);marketPanelTimer.unref();
 const moduleTimer=setInterval(()=>modules.tick(client).catch(()=>{}),60000);moduleTimer.unref();
 module.exports={start,status,tribePermissions,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
 
