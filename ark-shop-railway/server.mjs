@@ -71,3 +71,38 @@ const server=createServer(async(req,res)=>{
 });
 server.listen(port,'0.0.0.0',()=>console.log('ARK Shop Railway on '+port));
 
+
+
+ // Independent coffre notifications; never changes gift or delivery state.
+ if(process.env.CMD_COFFRE_DISCORD_WEBHOOK){
+   let busy=false;
+   const notify=async()=>{
+     if(busy)return;busy=true;
+     try{
+       const url=new URL(process.env.CMD_COFFRE_DISCORD_WEBHOOK);
+       if(url.origin!=='https://discord.com'||!/^\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(url.pathname))return;
+       const send=async(title,description)=>{
+         const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'CMD EXTINCTION ARK • Coffre',allowed_mentions:{parse:[]},embeds:[{title,description,color:10181046,timestamp:new Date().toISOString()}]}),signal:AbortSignal.timeout(8000)});
+         if(!res.ok)throw Error('Discord HTTP '+res.status);
+       };
+       db.exec('CREATE TABLE IF NOT EXISTS cmd_coffre_discord_cursor (id INTEGER PRIMARY KEY, last_event INTEGER NOT NULL)');
+       let cursor=db.prepare('SELECT last_event FROM cmd_coffre_discord_cursor WHERE id=1').get();
+       const exists=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cmd_coffre_events'").get();
+       if(!cursor){
+         const last=exists?db.prepare('SELECT COALESCE(MAX(id),0) AS n FROM cmd_coffre_events').get().n:0;
+         await send('Connexion du coffre','Webhook opérationnel. '+(exists?'Journal du coffre détecté.':'Journal du coffre non détecté : notifications de récompenses en attente.'));
+         db.prepare('INSERT OR IGNORE INTO cmd_coffre_discord_cursor VALUES(1,?)').run(last);
+         cursor={last_event:last};console.log('CMD COFFRE Discord test sent');
+       }
+       if(!exists)return;
+       const events=db.prepare("SELECT e.id,e.action,c.map,g.title FROM cmd_coffre_events e LEFT JOIN cmd_coffre_claims c ON c.id=e.claim LEFT JOIN cmd_coffre_gifts g ON g.id=c.gift WHERE e.id>? ORDER BY e.id LIMIT 20").all(cursor.last_event);
+       for(const e of events){
+         const titles={mailbox_staged:'Récompense réclamée',claim_response:'Réponse du jeu — réception à vérifier',confirmed:'Livraison confirmée'};
+         if(titles[e.action])await send(titles[e.action],String(e.title||'Récompense').slice(0,200)+' • Carte : '+String(e.map||'Non renseignée'));
+         db.prepare('UPDATE cmd_coffre_discord_cursor SET last_event=? WHERE id=1').run(e.id);
+       }
+     }catch(e){console.warn('CMD COFFRE Discord notification failed',e?.message?.startsWith('Discord HTTP ')?e.message:'database or network unavailable');}
+     finally{busy=false;}
+   };
+   setTimeout(notify,3000);setInterval(notify,30000);
+ }
