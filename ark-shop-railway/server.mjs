@@ -21,6 +21,8 @@ db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=
      const stats=has('accounts')?reader.prepare("SELECT COUNT(*) AS accounts,COALESCE(SUM(CASE WHEN coins>0 THEN 1 ELSE 0 END),0) AS positive FROM accounts").get():{accounts:0,positive:0};
      const bookings=has('ledger')?reader.prepare("SELECT COUNT(*) AS n FROM ledger").get().n:null;
      console.log('[COINS_STORAGE]',JSON.stringify({file:filename,active:filename==='shop-auctions.sqlite',exists:true,...stats,bookings}));
+     const tables=reader.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'cmd_coffre_%' OR name IN ('mailbox','discord_links','cmd_portal_verified_links','accounts')) ORDER BY name").all().map(({name})=>({name,rows:reader.prepare('SELECT COUNT(*) AS n FROM "'+name.replaceAll('"','""')+'"').get().n,columns:reader.prepare('PRAGMA table_info("'+name.replaceAll('"','""')+'")').all().map(c=>c.name)}));
+     console.log('[COFFRE_STORAGE]',JSON.stringify({file:filename,tables}));
    }catch(e){console.log('[COINS_STORAGE]',JSON.stringify({file:filename,exists:true,readable:false}));}
    finally{reader?.close();}
  }
