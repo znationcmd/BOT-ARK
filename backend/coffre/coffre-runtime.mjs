@@ -433,7 +433,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
       const url=new URL(env.CMD_COFFRE_DISCORD_WEBHOOK||'');
       if(url.origin!=='https://discord.com'||!/^\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(url.pathname))return;
       const gift=await db.prepare("SELECT title FROM cmd_coffre_gifts WHERE id=?").bind(claim.gift).first();
-      const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'CMD EXTINCTION ARK • Coffre',allowed_mentions:{parse:[]},embeds:[{title:status==='delivered'?'Livraison confirmée':'Récompense réclamée',description:String(gift?.title||'Récompense').slice(0,200),fields:[{name:'Carte',value:String(claim.map||'En attente'),inline:true},{name:'Compte Discord',value:String(actor),inline:true}],color:status==='delivered'?3066993:3447003,timestamp:new Date().toISOString()}]}),signal:AbortSignal.timeout(5000)});
+      const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'CMD EXTINCTION ARK • Coffre',allowed_mentions:{parse:[]},embeds:[{title:status==='delivered'?'Livraison confirmée':status==='verification_required'?'Livraison à vérifier':'Récompense réclamée',description:String(gift?.title||'Récompense').slice(0,200),fields:[{name:'Carte',value:String(claim.map||'En attente'),inline:true},{name:'Compte Discord',value:String(actor),inline:true}],color:status==='delivered'?3066993:3447003,timestamp:new Date().toISOString()}]}),signal:AbortSignal.timeout(5000)});
       if(!response.ok)console.warn('CMD COFFRE Discord notification HTTP '+response.status);
     }catch{console.warn('CMD COFFRE Discord notification unavailable')}
   }
@@ -504,6 +504,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     if(route==='redeem'){
       if(!GIFT.test(String(b.giftId||'')))return error('Cadeau invalide');
       const out=await redeemGift({playerId:user.player,giftId:b.giftId,store,cluster,delivery});
+      if(['awaiting_game_claim','verification_required','delivered'].includes(out.status)){try{const claim=await db.prepare("SELECT gift,map FROM cmd_coffre_claims WHERE gift=? AND player=?").bind(b.giftId,user.player).first();if(claim)await notifyDiscord(out.status,claim,actor);}catch{console.warn('CMD COFFRE notification lookup failed')}}
       return result({ok:true,...out});
     }
     if(route==='confirm'){if(b.received!==true)return error('Confirme la réception effective');return confirm(String(b.claimId||''),actor,user.player);}
