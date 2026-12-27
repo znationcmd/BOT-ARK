@@ -39,6 +39,7 @@ async function onInteraction(i){
  try{
   if(!i.guildId||i.guildId!==process.env.RCON_GUILD_ID){await reply('Le coffre est réservé au Discord CMD EXTINCTION ARK.');return true}
   if(isButton){const [,action,id]=i.customId.split(':');
+   if(action==='open'){await show(i);return true}
    if(action==='redeem'){const d=await api('redeem',i.user.id,{giftId:id});await reply(status[d.status]||d.status);return true}
    if(action==='confirm'){const d=await api('confirm',i.user.id,{claimId:id,received:true});await reply(status[d.status]||'Confirmation enregistrée.');return true}
    await reply('Bouton invalide.');return true
@@ -58,4 +59,12 @@ async function onInteraction(i){
  }catch(e){await reply(String(e.message||'Coffre indisponible.').slice(0,500));}
  return true;
 }
-module.exports={commands,onInteraction};
+async function publishPanel(client){
+ const channel=await client.channels.fetch('1586758277868556308');
+ if(!channel?.isTextBased()||channel.guildId!==process.env.RCON_GUILD_ID)return;
+ const payload={content:'🎁 **COFFRE CMD EXTINCTION ARK**\nOuvre ton coffre personnel pour consulter et récupérer tes récompenses. Chaque joueur dispose de son propre accès.',components:[button('🎁 Ouvrir mon coffre','open','personal')],allowedMentions:{parse:[]}};
+ const messages=await channel.messages.fetch({limit:50});
+ const existing=messages.find(m=>m.author.id===client.user.id&&m.components.some(r=>r.components.some(b=>b.customId==='coffre:open:personal')));
+ if(existing)await existing.edit(payload);else await channel.send(payload);
+}
+module.exports={commands,onInteraction,publishPanel};
