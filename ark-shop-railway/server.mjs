@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import worker from './worker.mjs';
 import {createCmdMarket} from './cmd-market.mjs';
+import {migrateCoffre} from './coffre-migrate.mjs';
+import {createCoffre} from './coffre-runtime.mjs';
 
 const dataDir=process.env.DATA_DIR||'/data';
 fs.mkdirSync(dataDir,{recursive:true});
@@ -40,6 +42,8 @@ class D1Statement {
 const DB={prepare(sql){return new D1Statement(sql);},async batch(stmts){db.exec('BEGIN IMMEDIATE');try{const results=[];for(const s of stmts)results.push(s.runSync());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}},async exec(sql){db.exec(sql);return {success:true};}};
 const env={...process.env,DB};
 const cmdMarket=createCmdMarket({db,dir:dataDir,env});
+let coffre=null;
+try { await migrateCoffre(db,dataDir); coffre=await createCoffre({db:DB,dir:dataDir,env:{...env,CMD_COFFRE_MODE:'paused',CMD_COFFRE_DISCORD_WEBHOOK:''}}); console.log('CMD COFFRE restored in maintenance mode'); } catch(e) { console.error('CMD COFFRE restoration blocked:',e.message); }
 const shopKey=process.env.SHOP_KEY||'';
 const legacyPin=process.env.ASTRAEOS_SHOP_PIN||'';
 const legacyIP=process.env.ASTRAEOS_SHOP_IP||'';
@@ -67,7 +71,12 @@ const server=createServer(async(req,res)=>{
   if(headers.get('x-shop-key')!==shopKey && legacyAuthorized(req.url,headers))headers.set('x-shop-key',shopKey);
   const request=new Request('http://'+host+req.url,{method:req.method,headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(chunks)});
   const cmdPath=new URL(request.url).pathname;
-  const response=cmdPath==='/api/cmd-market'||cmdPath==='/api/cmd-tribe'?await cmdMarket(request):await worker.fetch(request,env,{waitUntil(p){Promise.resolve(p).catch(console.error);}});
+  let response;
+  if(cmdPath.startsWith('/api/portal/coffre/')) response=coffre?await coffre.handle(request):Response.json({ok:false,error:'Coffre en maintenance'},{status:503});
+  else if(cmdPath==='/claim'&&req.method==='POST'&&shopKey&&headers.get('x-shop-key')===shopKey){
+    if(!coffre) response=new Response('ERR|COFFRE_PAUSED|Maintenance',{status:503});
+    else response=await coffre.gameClaim(Buffer.concat(chunks))||await worker.fetch(request,env,{waitUntil(p){Promise.resolve(p).catch(console.error);}});
+  } else response=cmdPath==='/api/cmd-market'||cmdPath==='/api/cmd-tribe'?await cmdMarket(request):await worker.fetch(request,env,{waitUntil(p){Promise.resolve(p).catch(console.error);}});
   res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
  }catch(e){console.error(e);res.writeHead(500);res.end('ERR|SERVER|'+String(e.message).slice(0,200));}
 });
