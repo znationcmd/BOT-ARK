@@ -428,6 +428,15 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     if(eligible.length===1){await createTest(...eligible[0]);console.log('CMD COFFRE test gift ready for verified founder on ASTRAEOS');}
     else console.log('CMD COFFRE test gift not seeded: unique founder on ASTRAEOS not verified');
   }
+  async function notifyDiscord(status,claim,actor){
+    try{
+      const url=new URL(env.CMD_COFFRE_DISCORD_WEBHOOK||'');
+      if(url.origin!=='https://discord.com'||!/^\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(url.pathname))return;
+      const gift=await db.prepare("SELECT title FROM cmd_coffre_gifts WHERE id=?").bind(claim.gift).first();
+      const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'CMD EXTINCTION ARK • Coffre',allowed_mentions:{parse:[]},embeds:[{title:status==='delivered'?'Livraison confirmée':'Récompense réclamée',description:String(gift?.title||'Récompense').slice(0,200),fields:[{name:'Carte',value:String(claim.map||'En attente'),inline:true},{name:'Compte Discord',value:String(actor),inline:true}],color:status==='delivered'?3066993:3447003,timestamp:new Date().toISOString()}]}),signal:AbortSignal.timeout(5000)});
+      if(!response.ok)console.warn('CMD COFFRE Discord notification HTTP '+response.status);
+    }catch{console.warn('CMD COFFRE Discord notification unavailable')}
+  }
   async function confirm(id,actor,player,admin=false){
     if(!GIFT.test(id))return error('Identifiant invalide');
     const c=await db.prepare("SELECT * FROM cmd_coffre_claims WHERE id=?").bind(id).first();
@@ -439,7 +448,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     const r=await db.batch([
       db.prepare("UPDATE cmd_coffre_claims SET status='delivered',updated=?,receipt=? WHERE id=? AND status='verification_required'").bind(t,admin?'admin-confirmed':'player-confirmed',id),
       db.prepare("INSERT INTO cmd_coffre_events(claim,actor,action,at) SELECT ?,?,'confirmed',? WHERE changes()=1").bind(id,actor,t)
-    ]);return result({ok:true,status:r[0].meta.changes===1?'delivered':'already_confirmed'});
+    ]);if(r[0].meta.changes===1)await notifyDiscord('delivered',c,actor);return result({ok:true,status:r[0].meta.changes===1?'delivered':'already_confirmed'});
   }
   async function handle(request){
     if(request.method!=='POST')return error('Méthode refusée',405);
