@@ -43,7 +43,7 @@ const DB={prepare(sql){return new D1Statement(sql);},async batch(stmts){db.exec(
 const env={...process.env,DB};
 const cmdMarket=createCmdMarket({db,dir:dataDir,env});
 let coffre=null;
-try { await migrateCoffre(db,dataDir); coffre=await createCoffre({db:DB,dir:dataDir,env:{...env,CMD_COFFRE_MODE:'paused',CMD_COFFRE_DISCORD_WEBHOOK:''}}); console.log('CMD COFFRE restored in maintenance mode'); } catch(e) { console.error('CMD COFFRE restoration blocked:',e.message); }
+try { await migrateCoffre(db,dataDir); coffre=await createCoffre({db:DB,dir:dataDir,env:{...env,CMD_COFFRE_MODE:process.env.CMD_COFFRE_MODE||'paused',CMD_COFFRE_DISCORD_WEBHOOK:''}}); console.log('CMD COFFRE restored; mode='+ (process.env.CMD_COFFRE_MODE||'paused') + ''); } catch(e) { console.error('CMD COFFRE restoration blocked:',e.message); }
 const shopKey=process.env.SHOP_KEY||'';
 const legacyPin=process.env.ASTRAEOS_SHOP_PIN||'';
 const legacyIP=process.env.ASTRAEOS_SHOP_IP||'';
