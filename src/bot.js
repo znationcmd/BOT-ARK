@@ -9,7 +9,7 @@ const cmdMarket=require('./cmd-market');
 const passwordPanel=require('./join-password-panel');
 const tribeDiscord=require('./tribe-discord');
 const passPanels=require('./pass-panels');
-let stopMapXP=()=>{},stopCommonCycle=()=>{};
+let stopMapXP=()=>{},stopCommonCycle=()=>{},stopVoiceXP=()=>{};
 let client=null,applicationId='',lastError=null,connecting=false;
 const langFrom=locale=>({fr:'fr',de:'de',it:'it',ru:'ru','es-ES':'es','es-419':'es'}[locale]||'en');
 const commandLocales={fr:'fr','en-US':'en','en-GB':'en',de:'de','es-ES':'es',it:'it',ru:'ru'};
@@ -192,7 +192,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  if(!token){const row=await db.one("SELECT value FROM ark_system WHERE key='discord'");if(row){const data=JSON.parse(vault.decrypt(row.value));token=data.token;id=data.clientId;}}
  if(!token||!id){lastError=null;return status()}
  const rest=new REST({version:'10'}).setToken(token);const app=await rest.get(Routes.oauth2CurrentApplication());if(app.id!==id)fail('discordError');
- const intents=[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages,GatewayIntentBits.GuildMessageReactions];
+ const intents=[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMessages,GatewayIntentBits.GuildMessageReactions,GatewayIntentBits.GuildVoiceStates];
  if(process.env.DISCORD_MESSAGE_CONTENT==='true')intents.push(GatewayIntentBits.MessageContent);
  if(process.env.DISCORD_GUILD_MEMBERS==='true')intents.push(GatewayIntentBits.GuildMembers);
  candidate=new Client({intents,partials:[Partials.Message,Partials.Channel,Partials.Reaction]});candidate.on('error',e=>console.error('Discord :',e.code||e.name));candidate.on('shardDisconnect',()=>{lastError='discordDisconnected';console.warn('Discord déconnecté — discord.js tente la reconnexion automatiquement')});candidate.on('shardResume',()=>{lastError=null;console.log('BOT ARK reconnecté à Discord')});candidate.on('invalidated',()=>{lastError='discordInvalidated';console.error('Session Discord invalidée — redémarrage de la connexion');setTimeout(()=>start().catch(()=>{}),5000).unref()});
@@ -205,6 +205,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  const ready=new Promise((resolve,reject)=>{readyTimeout=setTimeout(()=>reject(Error('timeout')),20000);candidate.once('clientReady',()=>{clearTimeout(readyTimeout);resolve()});});
  ready.catch(()=>{});await candidate.login(token);await ready;
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
+ stopVoiceXP();stopVoiceXP=require('./common-pass-voice').start(client);
  stopCommonCycle();stopCommonCycle=require('./common-pass-cycle').start();
  stopMapXP();stopMapXP=require('./map-pass-playtime').start();
  passPanels.ensure(client).catch(e=>console.warn('ARK pass panels',e.code||e.name));
