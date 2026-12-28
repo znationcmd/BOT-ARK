@@ -1,26 +1,78 @@
 'use strict';
 const CHANNEL='1480599167771349218',KEY='ark_riddle_2h:'+CHANNEL,PERIOD=7200000;
 const RIDDLES=[
-['Plus je sèche, plus je deviens mouillée. Qui suis-je ?','serviette'],
-['Je possède des dents mais je ne mords jamais. Qui suis-je ?','peigne'],
-['Je suis plein de trous, pourtant je retiens l’eau. Qui suis-je ?','eponge'],
-['Je monte et je descends sans jamais bouger. Qui suis-je ?','escalier'],
-['On me casse avant de m’utiliser. Qui suis-je ?','oeuf'],
-['Je grandis quand on me retire quelque chose. Qui suis-je ?','trou'],
-['Je n’ai pas de bouche, mais je réponds quand on m’appelle. Qui suis-je ?','echo'],
-['Je suis toujours devant toi mais tu ne peux jamais me voir. Qui suis-je ?','avenir'],
-['Je peux remplir une pièce sans prendre de place. Qui suis-je ?','lumiere'],
-['Plus on en prend, plus on en laisse derrière soi. Que sont-ils ?','pas'],
-['Je voyage autour du monde en restant dans un coin. Qui suis-je ?','timbre'],
-['Je peux être brisé sans jamais être touché. Qui suis-je ?','promesse'],
-['Je suis à toi, mais les autres m’utilisent plus que toi. Qui suis-je ?','prenom'],
-['J’ai un cou mais pas de tête. Qui suis-je ?','bouteille'],
-['Je cours sans jambes et je murmure sans bouche. Qui suis-je ?','riviere'],
-['Quel mois compte 28 jours ?','tous'],
-['Je suis noir quand tu m’achètes, rouge quand tu m’utilises et gris quand tu me jettes. Qui suis-je ?','charbon'],
-['Je commence la nuit et termine le matin. Qui suis-je ?','n'],
-['Je n’ai qu’un œil et pourtant je ne vois rien. Qui suis-je ?','aiguille'],
-['Je disparais dès que tu prononces mon nom. Qui suis-je ?','silence']
+ [
+  "🏛️ ÉNIGME DES ANCIENS DIEUX",
+  "📜 MESSAGE DÉCOUVERT DANS UN TEMPLE",
+  "Je ne suis ni homme, ni dieu.\\nJe peux être ouvert, mais je n’ai aucune porte.\\nJe peux être fermé, mais je n’ai aucun verrou.\\nJe garde ce que les hommes cherchent,\\nmais je ne révèle mon secret qu’à celui qui me comprend.",
+  "livre"
+ ],
+ [
+  "⚔️ LE SERMENT DU GARDIEN",
+  "📜 INSCRIPTION SUR UNE LAME ANTIQUE",
+  "Je peux être donné sans être tenu dans une main.\\nJe peux être brisé sans bruit.\\nLes rois me prononcent, les traîtres m’oublient.\\nQui suis-je ?",
+  "promesse"
+ ],
+ [
+  "🌑 LE SANCTUAIRE DU SILENCE",
+  "📜 PAROLES GRAVÉES DANS LA PIERRE",
+  "Je règne lorsque les voix s’éteignent.\\nIl suffit de prononcer mon nom pour me faire disparaître.\\nQui suis-je ?",
+  "silence"
+ ],
+ [
+  "🔥 LA FLAMME DU TITAN",
+  "📜 AVERTISSEMENT DU GRAND AUTEL",
+  "Je dévore le bois sans avoir de dents.\\nJe grandis lorsque l’on me nourrit,\\nmais l’eau peut me faire mourir.\\nQui suis-je ?",
+  "feu"
+ ],
+ [
+  "🗝️ LA CHAMBRE DU SAVOIR",
+  "📜 FRAGMENT D’UN PARCHEMIN PERDU",
+  "J’ai des feuilles sans être un arbre.\\nJe raconte mille vies sans jamais parler.\\nOuvre-moi pour découvrir mon monde.\\nQui suis-je ?",
+  "livre"
+ ],
+ [
+  "⏳ L’ÉPREUVE DU TEMPS",
+  "📜 PROPHÉTIE DES ANCIENS",
+  "On peut me perdre, jamais me rattraper.\\nJe passe pour tous, même pour les dieux.\\nQui suis-je ?",
+  "temps"
+ ],
+ [
+  "🌊 LA VOIX DES PROFONDEURS",
+  "📜 MESSAGE D’UN TEMPLE ENGLOUTI",
+  "Je cours sans jambes.\\nJe murmure sans bouche.\\nJe creuse la roche sans épée.\\nQui suis-je ?",
+  "riviere"
+ ],
+ [
+  "👁️ L’ORACLE OUBLIÉ",
+  "📜 DERNIÈRE QUESTION DE L’ORACLE",
+  "Je suis toujours devant toi.\\nTu peux me préparer, mais jamais me voir à l’avance.\\nQui suis-je ?",
+  "avenir"
+ ],
+ [
+  "🪞 LE MIROIR DES ROIS",
+  "📜 DEVINETTE DE LA SALLE DU TRÔNE",
+  "Je te montre ton visage sans te connaître.\\nJe reproduis tes gestes sans jamais bouger.\\nQui suis-je ?",
+  "miroir"
+ ],
+ [
+  "🌘 LE SOUFFLE DE LA NUIT",
+  "📜 INSCRIPTION DANS LA CRYPTE",
+  "Je te suis à la lumière,\\nmais je disparais dans le noir.\\nJe change de taille sans jamais grandir.\\nQui suis-je ?",
+  "ombre"
+ ],
+ [
+  "💎 LE TRÉSOR DE L’EMPEREUR",
+  "📜 ÉNIGME SUR UN COFFRE SCELLÉ",
+  "Plus on m’enlève de matière, plus je deviens grand.\\nMême les guerriers peuvent tomber dans moi.\\nQui suis-je ?",
+  "trou"
+ ],
+ [
+  "🔔 LE CRI DE LA MONTAGNE",
+  "📜 MESSAGE D’UN ERMITE",
+  "Je n’ai ni bouche ni langue.\\nPourtant, je répète ce que tu cries.\\nQui suis-je ?",
+  "echo"
+ ]
 ];
 const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^(un|une|le|la|les|des|du|de|l)/,'');
 const accepted=(input,expected)=>{const a=normalize(input),b=normalize(expected);if(a===b)return true;if(b==='serviette')return /^(?:une?|la|le|ma|ta|sa)?(?:serviette)(?:de(?:toilette|bain))?$/.test(a);return false;};
