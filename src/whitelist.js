@@ -31,7 +31,7 @@ function reviewPayload(row){
  const fields=[{name:'Joueur Discord',value:'<@'+row.user_id+'>',inline:true},{name:'Plateforme',value:sn(row.platform),inline:true},{name:row.platform==='Xbox'?'Gamertag Xbox':row.platform==='PlayStation'?'Identifiant PSN':'Nom Steam',value:sn(row.player)},{name:'EOS ID',value:validEOS(row.eos)?row.eos:'Identification automatique en attente (aucune saisie demandée au joueur)'},{name:'Identité',value:row.link_verified?'Compte déjà lié et vérifié':validEOS(row.eos)?'Identifiant proposé — vérifier l’identité du joueur avant d’accepter':'Recherche automatique via les connexions serveur'},{name:'État',value:statusLabel[row.state]||row.state}];
  if(row.actor)fields.push({name:'Administrateur',value:'<@'+row.actor+'>'});
  if(row.note)fields.push({name:'Information serveur',value:sn(row.note)});
- const actions=row.state==='pending'?[button('approve:'+row.id,'Accepter',3,'✅'),button('refuse:'+row.id,'Refuser',4,'❌')]:row.state==='awaiting_identity'?[button('platformtry:'+row.id,'Rechercher ID ARK',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:row.state==='unconfirmed'?[button('platformtry:'+row.id,'Revérifier accès',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:[];
+ const actions=row.state==='pending'?[button('approve:'+row.id,'Accepter',3,'✅'),button('refuse:'+row.id,'Refuser',4,'❌')]:row.state==='awaiting_identity'?[button('platformtry:'+row.id,'Récupérer EOS',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:row.state==='unconfirmed'?[button('platformtry:'+row.id,'Récupérer EOS',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:[];
  return {embeds:[{color:m.color,title:m.emoji+' WHITELIST — '+m.label,description:'Demande #'+row.id,fields,footer:{text:'CMD EXTINCTION • VALIDATION PRIVÉE'},timestamp:new Date(row.created_at).toISOString()}],components:actions.length?[{type:1,components:actions}]:[],allowedMentions:{parse:[]}};
 }
 function isReviewPrivate(ch,botId){
@@ -214,7 +214,7 @@ async function handle(i,db,env=process.env){
    const current=await syncPlatformRequest(db,row,env);
    await publishReview(i.client,db,current);
    if(current.state==='approved')await notify(i.client,current);
-   await i.editReply(current.state==='approved'?'Identifiant retrouvé et inscription native Nitrado confirmée.':'Inscription non confirmée : aucun identifiant ARK vérifiable ou aucune preuve native Nitrado. La demande reste conservée.');
+   await i.editReply(current.state==='approved'?'Identifiant retrouvé et inscription native Nitrado confirmée.':'EOS non récupéré ou inscription Nitrado non confirmée. Le joueur doit d’abord rejoindre cette carte avec le mot de passe, puis réessayer « Récupérer EOS ». La demande est conservée.');
    return true;
   }
   if(['identity','lookup','setid'].includes(action)){
@@ -262,7 +262,7 @@ async function handle(i,db,env=process.env){
   }else if(action==='refuse'){
    row=await db.one("UPDATE ark_whitelist_requests SET state='refused',actor=$2,updated_at=now() WHERE id=$1 AND state='pending' RETURNING *",[arg,i.user.id]);
   }else if(action==='approve'&&!validEOS(row.eos)){
-   row=await db.one("UPDATE ark_whitelist_requests SET state='awaiting_identity',actor=$2,note='Demande validée par identifiant de plateforme, sans EOS et sans connexion préalable. Autorisation d’entrée en jeu non confirmée.',updated_at=now() WHERE id=$1 AND state='pending' RETURNING *",[arg,i.user.id]);
+   row=await db.one("UPDATE ark_whitelist_requests SET state='awaiting_identity',actor=$2,note='Demande Discord acceptée. Première connexion avec le mot de passe requise pour identifier le compte ARK. Ensuite, utiliser « Récupérer EOS ». Accès exclusif non confirmé.',updated_at=now() WHERE id=$1 AND state='pending' RETURNING *",[arg,i.user.id]);
   }else if(action==='confirm'){
    row=await db.one("UPDATE ark_whitelist_requests SET state='approved',actor=$2,note='Ajout vérifié manuellement par un administrateur.',updated_at=now() WHERE id=$1 AND state='unconfirmed' RETURNING *",[arg,i.user.id]);
   }else{
