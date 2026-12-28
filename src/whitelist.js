@@ -18,8 +18,8 @@ const platformOptions=[{label:'PlayStation (PS5)',value:'PlayStation',emoji:{nam
 const selectPlatform=map=>({content:'**'+MAPS[map].label+'** — Choisis ta plateforme :',flags:FLAGS,components:[{type:1,components:[{type:3,custom_id:PREFIX+'platform:'+map,placeholder:'Sélectionne ta plateforme',min_values:1,max_values:1,options:platformOptions}]}],allowedMentions:{parse:[]}});
 const PANEL_DESCRIPTION='Demande ton accès sur cette carte. Sélectionne ta plateforme, puis indique ton identifiant de plateforme (PSN, gamertag Xbox ou nom Steam). Le bot recherche ton identité ; un administrateur valide ta demande.\n\n**Crossplay :** PC • PlayStation • Xbox';
 const sn=s=>String(s??'').slice(0,200).replace(/[\r\n]/g,' ');
-const publicText={pending:'Ta demande attend la validation du staff.',processing:'Un administrateur traite ta demande.',awaiting_identity:'Ta demande est acceptée. Le bot recherche automatiquement ton identité serveur ; tu n’as pas à connaître ton EOS. L’accès n’est pas encore confirmé.',unconfirmed:'Le staff a accepté ta demande. La confirmation de l’ajout sur le serveur est encore en attente.',approved:'Tu es inscrit sur la whitelist de cette carte.',cancelled:'Cette demande a été annulée. Tu peux en créer une autre.',refused:'La demande précédente a été refusée.'};
-const statusLabel={pending:'⏳ À valider',processing:'⏳ Traitement en cours',awaiting_identity:'🪪 Acceptée — identité en attente',unconfirmed:'⚠️ Validation serveur à confirmer',approved:'✅ Whitelist confirmée',cancelled:'↩️ Annulée',refused:'❌ Refusée'};
+const publicText={pending:'Ta demande attend la validation du staff.',processing:'Un administrateur traite ta demande.',awaiting_identity:'Ta demande a été acceptée avec ton identifiant de plateforme. Aucun EOS ni connexion préalable ne sont nécessaires pour déposer ou valider la demande. L’accès réel au serveur reste à confirmer.',unconfirmed:'Le staff a accepté ta demande. La confirmation de l’ajout sur le serveur est encore en attente.',approved:'Tu es inscrit sur la whitelist de cette carte.',cancelled:'Cette demande a été annulée. Tu peux en créer une autre.',refused:'La demande précédente a été refusée.'};
+const statusLabel={pending:'⏳ À valider',processing:'⏳ Traitement en cours',awaiting_identity:'✅ Demande acceptée par le staff',unconfirmed:'⚠️ Validation serveur à confirmer',approved:'✅ Whitelist confirmée',cancelled:'↩️ Annulée',refused:'❌ Refusée'};
 const button=(id,label,style,emoji)=>({type:2,custom_id:PREFIX+id,label,style,...(emoji?{emoji:{name:emoji}}:{})});
 function panel(map){
  const m=MAPS[map],name='whitelist-'+m.asset;
@@ -235,7 +235,7 @@ async function handle(i,db,env=process.env){
   }else if(action==='refuse'){
    row=await db.one("UPDATE ark_whitelist_requests SET state='refused',actor=$2,updated_at=now() WHERE id=$1 AND state='pending' RETURNING *",[arg,i.user.id]);
   }else if(action==='approve'&&!validEOS(row.eos)){
-   row=await db.one("UPDATE ark_whitelist_requests SET state='awaiting_identity',actor=$2,note='Demande acceptée. Le bot recherchera automatiquement l’identifiant serveur lors de la connexion du compte ; aucune saisie EOS requise du joueur.',updated_at=now() WHERE id=$1 AND state='pending' RETURNING *",[arg,i.user.id]);
+   row=await db.one("UPDATE ark_whitelist_requests SET state='awaiting_identity',actor=$2,note='Demande validée par identifiant de plateforme, sans EOS et sans connexion préalable. Autorisation d’entrée en jeu non confirmée.',updated_at=now() WHERE id=$1 AND state='pending' RETURNING *",[arg,i.user.id]);
   }else if(action==='confirm'){
    row=await db.one("UPDATE ark_whitelist_requests SET state='approved',actor=$2,note='Ajout vérifié manuellement par un administrateur.',updated_at=now() WHERE id=$1 AND state='unconfirmed' RETURNING *",[arg,i.user.id]);
   }else{
