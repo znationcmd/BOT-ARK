@@ -5,7 +5,7 @@ const KEY='ark_vote_rotation:'+CHANNEL;
 const PERIOD=2*60*60*1000;
 const VERSION='vote-image-attachment-v3';
 const SOURCE_ATTACHMENT='1587185804722045200';
-const SOURCE_MESSAGE='1587185804722045200';
+const SOURCE_MESSAGE='1587188333535166674';
 const TITLE='🦖 CMD EXTINCTION ARK — VOTE POUR LE SERVEUR';
 let running=false;
 function payload(imageBuffer){return {embeds:[{title:TITLE,description:'🔥 Soutiens notre communauté ARK: Survival Ascended !\n\n⭐ Vote pour **CMD EXTINCTION ARK** sur Top-Serveurs. Chaque vote aide le serveur à gagner en visibilité.\n\n🎮 **Astraeos • Ragnarok • Dragontopia**\n💜 Merci à tous pour votre soutien !',color:0x9b40e8,image:{url:'attachment://ark-vote.webp'}}],components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur Top-Serveurs',url:URL}]}],allowedMentions:{parse:[]},files:[{attachment:imageBuffer,name:'ark-vote.webp'}]};}
