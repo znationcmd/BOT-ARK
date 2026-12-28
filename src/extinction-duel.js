@@ -570,6 +570,19 @@ const CREATURES=[
 ["Kialani (Gigantoraptor)","Omega",140,29,"✨"],
 ["Temperance (Murder Turkey)","Omega",140,29,"✨"],
 ["Saber (Cat)","Omega",140,29,"✨"]
+,
+["Chaos DodoRex","Primal Chaos",145,29,"👑"],
+["Chaos SDragon","Primal Chaos",145,29,"👑"],
+["Chaos SIndom","Primal Chaos",145,29,"👑"],
+["Mr Artifact The Original","Primal Chaos",145,29,"👑"],
+["Nuka Dodo","Primal Chaos",145,29,"👑"],
+["Loot Boss Ramshackle","Primal Chaos",145,29,"👑"],
+["Loot Boss Apprentice","Primal Chaos",145,29,"👑"],
+["Loot Boss Journeyman","Primal Chaos",145,29,"👑"],
+["Loot Boss Mastercraft","Primal Chaos",145,29,"👑"],
+["Loot Boss Ascendant","Primal Chaos",145,29,"👑"],
+["Loot Boss Origin","Primal Chaos",145,29,"👑"],
+["Loot Boss Nightmare","Primal Chaos",145,29,"👑"]
 ].map(([name,family,hp,attack,emoji],id)=>({id,name,family,hp,attack,emoji}));
 const commands=()=>[
  new SlashCommandBuilder().setName('extinction-duel').setDescription('Voir tes cartes EXTINCTION DUEL'),
