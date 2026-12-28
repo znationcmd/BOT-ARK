@@ -31,7 +31,7 @@ function reviewPayload(row){
  const fields=[{name:'Joueur Discord',value:'<@'+row.user_id+'>',inline:true},{name:'Plateforme',value:sn(row.platform),inline:true},{name:row.platform==='Xbox'?'Gamertag Xbox':row.platform==='PlayStation'?'Identifiant PSN':'Nom Steam',value:sn(row.player)},{name:'EOS ID',value:validEOS(row.eos)?row.eos:'Identification automatique en attente (aucune saisie demandée au joueur)'},{name:'Identité',value:row.link_verified?'Compte déjà lié et vérifié':validEOS(row.eos)?'Identifiant proposé — vérifier l’identité du joueur avant d’accepter':'Recherche automatique via les connexions serveur'},{name:'État',value:statusLabel[row.state]||row.state}];
  if(row.actor)fields.push({name:'Administrateur',value:'<@'+row.actor+'>'});
  if(row.note)fields.push({name:'Information serveur',value:sn(row.note)});
- const actions=row.state==='pending'?[{...button('approve:'+row.id,'Accepter',3,'✅'),disabled:false},button('refuse:'+row.id,'Refuser',4,'❌'),button('revoke:'+row.id,'Annuler',2,'↩️'),...(!row.link_verified?[button('lookup:'+row.id,'Rechercher automatiquement',1,'🔍'),button('identity:'+row.id,'Associer EOS (staff)',2,'🪪')]:[])]:row.state==='awaiting_identity'?[button('platformtry:'+row.id,'Essayer ID plateforme',1,'🎮'),button('identity:'+row.id,'Associer EOS (staff)',2,'🪪'),button('revoke:'+row.id,'Annuler cette demande',4,'↩️')]:row.state==='unconfirmed'?[button('check:'+row.id,'Vérifier sur Nitrado',1,'🔍'),button('retry:'+row.id,'Relancer l’ajout',2,'🔄'),button('confirm:'+row.id,'Confirmer après contrôle',3,'✅')]:[];
+ const actions=row.state==='pending'?[{...button('approve:'+row.id,'Accepter',3,'✅'),disabled:false},button('refuse:'+row.id,'Refuser',4,'❌'),button('revoke:'+row.id,'Annuler',2,'↩️'),...(!row.link_verified?[button('lookup:'+row.id,'Rechercher automatiquement',1,'🔍'),button('identity:'+row.id,'Associer EOS (staff)',2,'🪪')]:[])]:row.state==='awaiting_identity'?[button('platformtry:'+row.id,'Essayer ID plateforme',1,'🎮'),button('identity:'+row.id,'Associer EOS (staff)',2,'🪪'),button('revoke:'+row.id,'Annuler cette demande',4,'↩️')]:row.state==='unconfirmed'?(validEOS(row.eos)?[button('check:'+row.id,'Vérifier sur Nitrado',1,'🔍'),button('retry:'+row.id,'Relancer l’ajout',2,'🔄'),button('confirm:'+row.id,'Confirmer après contrôle',3,'✅')]:[button('confirm:'+row.id,'Confirmer après test en jeu',3,'✅'),button('revoke:'+row.id,'Annuler cette demande',4,'↩️')]):[];
  return {embeds:[{color:m.color,title:m.emoji+' WHITELIST — '+m.label,description:'Demande #'+row.id,fields,footer:{text:'CMD EXTINCTION • VALIDATION PRIVÉE'},timestamp:new Date(row.created_at).toISOString()}],components:actions.length?[{type:1,components:actions}]:[],allowedMentions:{parse:[]}};
 }
 function isReviewPrivate(ch,botId){
@@ -232,12 +232,12 @@ async function handle(i,db,env=process.env){
    return true;
   }
   const desired=['approve','refuse','revoke'].includes(action)?'pending':'unconfirmed';
-  if(action==='revoke'&&row.state==='awaiting_identity'){
-   row=await db.one("UPDATE ark_whitelist_requests SET state='cancelled',actor=$2,note='Annulée par le staff avant autorisation serveur.',updated_at=now() WHERE id=$1 AND state='awaiting_identity' RETURNING *",[arg,i.user.id]);
+  if(action==='revoke'&&['awaiting_identity','unconfirmed'].includes(row.state)&&!validEOS(row.eos)){
+   row=await db.one("UPDATE ark_whitelist_requests SET state='cancelled',actor=$2,note='Annulée par le staff avant autorisation serveur.',updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[arg,i.user.id]);
    if(row){await publishReview(i.client,db,row);await notify(i.client,row);await i.editReply('Demande annulée. Le joueur peut recommencer.');}else await i.editReply('Demande déjà modifiée.');return true;
   }
   if(row.state!==desired){await i.editReply('Cette demande a déjà été traitée : '+(statusLabel[row.state]||row.state));return true;}
-  if(action!=='refuse'&&action!=='approve'&&!validEOS(row.eos)){await i.editReply('Identité non retrouvée. Vérifie l’EOS avant la validation.');return true;}
+  if(!['refuse','approve','confirm'].includes(action)&&!validEOS(row.eos)){await i.editReply('Identité non retrouvée. Vérifie l’EOS avant la validation.');return true;}
   if(action!=='refuse'&&validEOS(row.eos)){
    const link=await getLinked(db,row.user_id);
    if(link?.verified&&(String(link.game_id||'').toLowerCase()!==row.eos.toLowerCase()||normalizePlatform(link.platform)!==row.platform)){await i.editReply('L’identité ne correspond plus au compte lié. Contacte le joueur.');return true;}
