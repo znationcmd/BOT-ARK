@@ -65,8 +65,9 @@ function init(db){
  );
  DROP INDEX IF EXISTS ark_whitelist_active_user;
  CREATE INDEX IF NOT EXISTS ark_whitelist_user_lookup ON ark_whitelist_requests(guild_id,map,user_id,id DESC);
- CREATE UNIQUE INDEX IF NOT EXISTS ark_whitelist_active_eos ON ark_whitelist_requests(guild_id,map,eos)
- WHERE state IN ('processing','unconfirmed','approved');`).catch(e=>{initialized=null;throw e;});
+ DROP INDEX IF EXISTS ark_whitelist_active_eos;
+ CREATE UNIQUE INDEX ark_whitelist_active_eos ON ark_whitelist_requests(guild_id,map,lower(eos))
+ WHERE eos <> '' AND state IN ('processing','unconfirmed','approved');`).catch(e=>{initialized=null;throw e;});
  return initialized;
 }
 async function latest(db,user,map){return db.one('SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND user_id=$2 AND map=$3 ORDER BY id DESC LIMIT 1',[GUILD,user,map]);}
