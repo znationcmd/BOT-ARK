@@ -1,7 +1,7 @@
 'use strict';
 const CHANNEL='1425358267739275308';
 const KEY='ark_jokes_2h:'+CHANNEL;
-const PERIOD=2*60*60*1000;
+const PERIOD=60*60*1000;
 const JOKES=[
  "🦖 Mon pote a construit sa base en bois à côté d’un Giga « pour la vue ». Maintenant, il a une vue panoramique. Plus de murs. 😂",
  "🎮 Sur ARK, j’ai apprivoisé un Rex pour me protéger. Il est mort en me défendant contre un Dodo. Je refuse d’en parler.",
@@ -135,6 +135,6 @@ const JOKES=[
  "Pourquoi les pirates ne prennent-ils jamais de douche avant de marcher sur la planche ? Parce qu'ils vont se laver à la mer ! 🏴‍☠️"
 ];
 let running=false;
-async function tick(client,db){if(running||!client?.isReady())return;running=true;try{const row=await db.one('SELECT value FROM ark_system WHERE key=$1',[KEY]);let state={};try{state=JSON.parse(row?.value||'{}')}catch{}const last=Number(state.at||0);if(Date.now()-last<PERIOD)return;const channel=await client.channels.fetch(CHANNEL);if(!channel?.isTextBased()||!channel.send)throw Error('jokes_channel_unavailable');let index=Number.isInteger(state.index)?(state.index+1)%JOKES.length:Math.floor(Math.random()*JOKES.length);const message=await channel.send({content:'😂 **LA BLAGUE DU BOT ARK**\n\n'+JOKES[index]+'\n\n🦖 *Rendez-vous dans 2 heures pour la prochaine !*',allowedMentions:{parse:[]}});await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[KEY,JSON.stringify({at:Date.now(),index,messageId:message.id})]);console.log('ARK joke posted channel='+CHANNEL+' message='+message.id+' index='+index);}finally{running=false;}}
+async function tick(client,db){if(running||!client?.isReady())return;running=true;try{const row=await db.one('SELECT value FROM ark_system WHERE key=$1',[KEY]);let state={};try{state=JSON.parse(row?.value||'{}')}catch{}const last=Number(state.at||0);if(Date.now()-last<PERIOD)return;const channel=await client.channels.fetch(CHANNEL);if(!channel?.isTextBased()||!channel.send)throw Error('jokes_channel_unavailable');let index=Number.isInteger(state.index)?(state.index+1)%JOKES.length:Math.floor(Math.random()*JOKES.length);const message=await channel.send({content:'😂 **LA BLAGUE DU BOT ARK**\n\n'+JOKES[index]+'\n\n🦖 *Rendez-vous dans 1 heure pour la prochaine !*',allowedMentions:{parse:[]}});await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[KEY,JSON.stringify({at:Date.now(),index,messageId:message.id})]);console.log('ARK joke posted channel='+CHANNEL+' message='+message.id+' index='+index);}finally{running=false;}}
 function start(client,db){tick(client,db).catch(e=>console.warn('ARK joke initial',e.code||e.message));const timer=setInterval(()=>tick(client,db).catch(e=>console.warn('ARK joke cycle',e.code||e.message)),60*1000);timer.unref?.();return()=>clearInterval(timer);}
 module.exports={start,tick};
