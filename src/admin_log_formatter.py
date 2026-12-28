@@ -193,9 +193,46 @@ def format_message(content, timestamp=None):
 def formatted(message):
     return any(e.get("footer", {}).get("text") == MARKER for e in message.get("embeds", []))
 
+def rendered_image(message):
+    for e in message.get("embeds",[]):
+        image=e.get("image") or {}
+        for key in ("url","proxy_url"):
+            url=str(image.get(key,""))
+            if url.startswith("https://") and CARD_PREFIX in url.split("?")[0]:
+                return True
+    return False
+
 def themed(message):
-    return any(str(a.get("filename","")).startswith(CARD_PREFIX)
+    return rendered_image(message) or any(str(a.get("filename","")).startswith(CARD_PREFIX)
                for a in message.get("attachments",[]))
+
+def restore_text_payload(message):
+    """Recover the text alternative of an earlier image-only edit if needed."""
+    content=message.get("content") or ""
+    if not content.startswith("📋 **Détails en texte**") or "||" not in content:
+        return None
+    content=content.split("||",1)[1].rsplit("||",1)[0]
+    embeds=[]
+    for block in content.split("\n\n"):
+        lines=block.splitlines()
+        if len(lines)<2:
+            return None
+        name=next((k for k in MAPS if k in lines[0].casefold()),None)
+        if not name:
+            return None
+        label,color,emoji=MAPS[name]
+        fields=[]
+        for line in lines[2:]:
+            if " : " in line:
+                key,value=line.split(" : ",1)
+                fields.append({"name":safe(key,120),"value":safe(value),"inline":False})
+            elif fields:
+                fields[-1]["value"]+="\n"+safe(line)
+            elif line:
+                fields.append({"name":"Détails","value":safe(line),"inline":False})
+        embeds.append({"author":{"name":emoji+" "+label},"title":safe(lines[1],200),
+          "color":color,"fields":fields,"footer":{"text":MARKER},"timestamp":message.get("timestamp")})
+    return {"content":"","embeds":embeds,"allowed_mentions":{"parse":[]}} if embeds else None
 
 def legacy_bot_payload(message):
     """Recognize only the bot's own old command embeds, not other notices."""
@@ -314,6 +351,8 @@ def process_page(messages, webhook_token, seen, bot_token, bot_id):
         if formatted(message):
             # Old plain embeds are already sanitized and can be themed in place.
             payload = {"content":"","embeds":message.get("embeds",[]),"allowed_mentions":{"parse":[]}}
+            if not any(admin_card.map_key(e) for e in payload["embeds"]):
+                payload = restore_text_payload(message)
         elif is_webhook and not message.get("embeds"):
             payload = format_message(message.get("content") or "", message.get("timestamp"))
         elif is_bot:
@@ -341,14 +380,25 @@ def process_page(messages, webhook_token, seen, bot_token, bot_id):
         if str(result.get("id")) != mid or not themed(result):
             # Some Discord PATCH responses do not include freshly processed
             # attachment metadata immediately. Re-fetch the actual message.
-            log(f"card receipt id_match={str(result.get('id'))==mid} attachments={len(result.get('attachments',[]))} embeds={len(result.get('embeds',[]))} marker={formatted(result)}")
+            log(f"card receipt id_match={str(result.get('id'))==mid} attachments={len(result.get('attachments',[]))} embeds={len(result.get('embeds',[]))} marker={formatted(result)} integrated_image={rendered_image(result)}")
             time.sleep(1)
             confirmed = request(path, token=auth)
             if str(confirmed.get("id")) != mid or not themed(confirmed):
-                log(f"card recheck id_match={str(confirmed.get('id'))==mid} attachments={len(confirmed.get('attachments',[]))} embeds={len(confirmed.get('embeds',[]))} marker={formatted(confirmed)}")
-                # If upload failed, preserve the complete sanitized native
-                # embed, without deleting any unrelated attachments.
+                log(f"card recheck id_match={str(confirmed.get('id'))==mid} attachments={len(confirmed.get('attachments',[]))} embeds={len(confirmed.get('embeds',[]))} marker={formatted(confirmed)} integrated_image={rendered_image(confirmed)}")
+                # Discord may suppress a referenced attachment in its response.
+                # Try retaining the image as a normal visible attachment,
+                # with the same searchable text and no image reference.
                 if str(confirmed.get("id")) == mid and not confirmed.get("attachments"):
+                    standalone = dict(body)
+                    standalone["embeds"] = [{"color":e.get("color",0),"footer":{"text":MARKER}} for e in body["embeds"]]
+                    result = request(path, token=auth, payload=standalone, method="PATCH", files=files)
+                    log(f"standalone receipt id_match={str(result.get('id'))==mid} attachments={len(result.get('attachments',[]))} integrated_image={rendered_image(result)}")
+                    if str(result.get("id"))==mid and themed(result):
+                        edited += 1
+                        seen[mid] = True
+                        time.sleep(.35)
+                        continue
+                    # If neither mode works, preserve the complete native card.
                     restored = request(path, token=auth, payload=payload, method="PATCH")
                     log(f"native fallback restored={str(restored.get('id'))==mid and formatted(restored)}")
                     seen[mid] = True
