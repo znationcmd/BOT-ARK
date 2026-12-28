@@ -276,7 +276,9 @@ async function ensure(client,db,env=process.env){
   // than automatically running a second command or losing the request.
   const stuck=await db.all("UPDATE ark_whitelist_requests SET state='unconfirmed',note='Traitement interrompu — vérifier la liste native.',updated_at=now() WHERE guild_id=$1 AND state='processing' AND updated_at<now()-interval '10 minutes' RETURNING *",[GUILD]);
   for(const row of stuck)await publishReview(client,db,row).catch(()=>{});
-  const waiting=await db.all("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND state='pending' AND review_message IS NULL ORDER BY id LIMIT 20",[GUILD]);for(const row of waiting)await publishReview(client,db,row).catch(()=>{});
+  // Refresh previously published review messages after deployment, including disabled buttons.
+  const reviews=await db.all("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND state IN ('pending','awaiting_identity','unconfirmed') ORDER BY id DESC LIMIT 100",[GUILD]);
+  for(const row of reviews)await publishReview(client,db,row).catch(e=>console.warn('ARK whitelist review refresh',row.id,e.code||e.name));
   return true;
  }finally{busy=false;}
 }
