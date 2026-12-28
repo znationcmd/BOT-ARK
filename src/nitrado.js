@@ -48,7 +48,22 @@ async function analyzeWorldSave(ftp,remote,entry,map,channel){
 }
 
 const saveDiscoveryAt=new Map();
+const loggingKeysSeen=new Set();
+function discoverAdminSettings(gs,map){
+ if(loggingKeysSeen.has(map))return;
+ const found=[];
+ for(const [category,settings] of Object.entries(gs.settings||{})){
+ if(!settings||typeof settings!=='object')continue;
+ for(const [key,value] of Object.entries(settings)){
+ if(!/log|notify.*admin/i.test(key))continue;
+ const safe=typeof value==='boolean'||typeof value==='number'||/^(true|false|0|1|600|on|off)$/i.test(String(value));
+ found.push({category,key,...(safe?{value}: {})});
+ }}
+ console.log('ARK admin settings discovery '+map+' '+JSON.stringify(found));
+ loggingKeysSeen.add(map);
+}
 async function discoverWorldSave(gs,map,file,channel){
+ discoverAdminSettings(gs,map);
  if(Date.now()-(saveDiscoveryAt.get(map)||0)<300000)return;
  saveDiscoveryAt.set(map,Date.now());
  const f=gs.credentials?.ftp;if(!f?.hostname||!f?.username||!f?.password)return;
