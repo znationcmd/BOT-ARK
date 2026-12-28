@@ -1,0 +1,13 @@
+'use strict';
+const {SlashCommandBuilder,MessageFlags}=require('discord.js');
+const {randomInt}=require('node:crypto');
+const db=require('./db');
+const channel='1435721400747819202',key='extinction_lottery_free_v1';
+const commands=()=>[new SlashCommandBuilder().setName('extinction-loterie').setDescription('Consulter ou rejoindre la loterie gratuite quotidienne')];
+const day=()=>Math.floor(Date.now()/86400000);
+async function state(){await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT DO NOTHING',[key,JSON.stringify({day:day(),players:[],results:[]})]);return JSON.parse((await db.one('SELECT value FROM ark_system WHERE key=$1 FOR UPDATE',[key])).value)}
+const save=s=>db.query('UPDATE ark_system SET value=$2 WHERE key=$1',[key,JSON.stringify(s)]);
+function view(s){return {content:'🎟️ **EXTINCTION LOTERIE**\nParticipation gratuite · 1 ticket par joueur\n👥 Participants : '+s.players.length+'\n⏰ Tirage : <t:'+((s.day+1)*86400)+':F>\nAucune mise ni récompense monétaire.',components:[{type:1,components:[{type:2,style:3,custom_id:'extlottery:join',label:'Prendre mon ticket gratuit'}]}],allowedMentions:{parse:[]}}}
+async function tick(client){if(!client?.isReady())return;await db.tx(async()=>{const s=await state();if(s.day===day()&&s.message)return;const c=await client.channels.fetch(channel);if(!c?.isTextBased())return;if(s.day!==day()){const winner=s.players.length?s.players[randomInt(s.players.length)]:null;await c.send({content:winner?'🏆 **Résultat de la loterie gratuite** : <@'+winner+'> remporte le tirage !':'🎟️ Aucun participant au dernier tirage.',allowedMentions:{parse:[]}});s.results=[...s.results,{day:s.day,winner}].slice(-30);if(s.message){try{const m=await c.messages.fetch(s.message);await m.edit({components:[]})}catch{}}s.day=day();s.players=[];s.message=null}if(!s.message){const m=await c.send(view(s));s.message=m.id}await save(s)})}
+async function handle(i){const cmd=i.isChatInputCommand()&&i.commandName==='extinction-loterie',join=i.isButton()&&i.customId==='extlottery:join';if(!cmd&&!join)return false;if(i.channelId!==channel){await i.reply({content:'Utilise <#'+channel+'>.',flags:MessageFlags.Ephemeral});return true}await i.deferReply({flags:MessageFlags.Ephemeral});await tick(i.client);await db.tx(async()=>{const s=await state();if(join&&!s.players.includes(i.user.id)){s.players.push(i.user.id);await save(s)}await i.editReply({content:join?'🎟️ Ton ticket est enregistré pour ce tirage.':'Participants : '+s.players.length+'\nUtilise le bouton du panneau public.'});if(s.message){try{const m=await i.channel.messages.fetch(s.message);await m.edit(view(s))}catch{}}});return true}
+module.exports={commands,handle,tick};
