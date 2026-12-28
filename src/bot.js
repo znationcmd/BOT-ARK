@@ -11,9 +11,10 @@ const whitelistPanel=require('./whitelist');
 const rulesPanel=require('./rules-panel');
 const birthdayPanel=require('./birthday-panel');
 const voteRotation=require('./vote-rotation');
+const jokesRotation=require('./jokes-rotation');
 const tribeDiscord=require('./tribe-discord');
 const passPanels=require('./pass-panels');
-let stopMapXP=()=>{},stopCommonCycle=()=>{},stopVoiceXP=()=>{},stopBirthdays=()=>{},stopVotes=()=>{};
+let stopMapXP=()=>{},stopCommonCycle=()=>{},stopVoiceXP=()=>{},stopBirthdays=()=>{},stopVotes=()=>{},stopJokes=()=>{};
 let client=null,applicationId='',lastError=null,connecting=false;
 const langFrom=locale=>({fr:'fr',de:'de',it:'it',ru:'ru','es-ES':'es','es-419':'es'}[locale]||'en');
 const commandLocales={fr:'fr','en-US':'en','en-GB':'en',de:'de','es-ES':'es',it:'it',ru:'ru'};
@@ -233,6 +234,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  birthdayPanel.ensure(client,db).catch(e=>console.warn('ARK birthday panel unavailable',e.code||e.message));
  stopBirthdays();stopBirthdays=birthdayPanel.start(client,db);
  stopVotes();stopVotes=voteRotation.start(client,db);
+ stopJokes();stopJokes=jokesRotation.start(client,db);
  whitelistPanel.ensure(client,db).catch(e=>console.warn('ARK whitelist panel unavailable',e.code||e.message||e.name));
  require('./whitelist-native').auditAccess().catch(e=>console.warn('ARK access audit failed',e.code||e.name));
  tribeDiscord.sync(client,cmdMarket.request).catch(()=>{});
@@ -256,5 +258,5 @@ async function flushAudit(){if(auditRunning||!client?.isReady())return;auditRunn
 const auditTimer=setInterval(()=>flushAudit().catch(()=>{}),60000);auditTimer.unref();
 const marketPanelTimer=setInterval(()=>{passwordPanel.ensure(client,db).catch(()=>{});whitelistPanel.ensure(client,db).catch(e=>console.warn('ARK whitelist refresh',e.code||e.message||e.name));cmdMarket.refreshPanels(client).catch(()=>{});tribeDiscord.sync(client,cmdMarket.request).catch(()=>{})},120000);marketPanelTimer.unref();
 const moduleTimer=setInterval(()=>modules.tick(client).catch(()=>{}),60000);moduleTimer.unref();
-module.exports={start,status,tribePermissions,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{stopVotes();clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
+module.exports={start,status,tribePermissions,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{stopJokes();stopVotes();clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
 
