@@ -12,6 +12,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 MAPS = ("Astraeos", "Ragnarok", "Dragontopia")
 IDS = (20298043, 20289553, 20289430)
@@ -92,13 +93,16 @@ def parse_file(local):
     if result.returncode or "error" in value:
         reason = re.sub(r"[^a-zA-Z0-9_]", "", str(value.get("error", "unknown")))[:80]
         counts = " ".join(f"{key}={value[key]}" for key in
-                          ("parse_errors", "missing_ids", "conflicts", "structures")
+                          ("parse_errors", "missing_ids", "conflicts", "unknown_errors", "structures")
                           if isinstance(value.get(key), int))
         raise SafeError(f"parser exit={result.returncode} {reason} {counts}")
     rows = value.get("structures")
     if not isinstance(rows, dict) or not all(isinstance(k, str) and k and
         isinstance(v, str) and v for k, v in rows.items()):
         raise SafeError("invalid structure result")
+    uncertain = value.get("uncertain", [])
+    if not isinstance(uncertain, list) or not all(isinstance(k, str) and k for k in uncertain):
+        raise SafeError("invalid uncertain identity list")
     return value
 
 def clean_name(cls):
@@ -106,10 +110,16 @@ def clean_name(cls):
     name = cls.rsplit(".", 1)[-1].removesuffix("_C")
     return re.sub(r"[^\w /-]", " ", name).strip()[:100] or "Structure"
 
+def normalize_seen(value):
+    try:
+        return str(uuid.UUID(value))
+    except (ValueError, TypeError, AttributeError):
+        return value
+
 def diff_seen(seen, rows):
     return {key: cls for key, cls in rows.items() if key not in seen}
 
-def payload(name, rows, baseline=False):
+def payload(name, rows, baseline=False, excluded=0):
     if baseline:
         title = "🏗️ BUILD — Surveillance activée"
         description = (f"**Carte : {name}**\n"
@@ -126,6 +136,8 @@ def payload(name, rows, baseline=False):
             listing += f"\n… et {sum(n for _, n in items[25:])} autres structures."
         description = f"**Carte : {name}**\n{listing}\n\nDétection par sauvegarde ARK."
         color = 0xF5A623
+    if excluded:
+        description += f"\n{excluded} objet(s) illisible(s) exclu(s) de la détection."
     return {"embeds": [{"title": title, "description": description,
                        "color": color, "footer": {"text": "CMD EXTINCTION • BOT ARK"}}],
             "allowed_mentions": {"parse": []}}
@@ -141,7 +153,7 @@ def init_db(conn):
             created_at timestamptz NOT NULL DEFAULT now(),
             sent_at timestamptz, discord_id text)""")
 
-def update_state(conn, service, name, stamp, size, rows):
+def update_state(conn, service, name, stamp, size, rows, uncertain):
     from psycopg.types.json import Jsonb
     with conn.transaction():
         old = conn.execute("""SELECT map_name,save_stamp,save_size,seen,last_count
@@ -152,12 +164,13 @@ def update_state(conn, service, name, stamp, size, rows):
         if old is not None and stamp <= old[1]:
             log(f"{name}: old or unchanged save skipped")
             return
-        seen = set(old[3]) if old else set()
+        seen = {normalize_seen(key) for key in old[3]} if old else set()
         added = diff_seen(seen, rows) if old else {}
         # A reset/rollback or a truncated save must not cause misleading alerts.
         if old and len(rows) < old[4] * 0.5:
             raise SafeError("structure count fell by over 50%; baseline retained")
         seen.update(rows)
+        seen.update(uncertain)
         conn.execute("""INSERT INTO cmd_ark_build_state_v1 VALUES (%s,%s,%s,%s,%s,%s)
           ON CONFLICT(service_id) DO UPDATE SET save_stamp=EXCLUDED.save_stamp,
           save_size=EXCLUDED.save_size,seen=EXCLUDED.seen,last_count=EXCLUDED.last_count""",
@@ -166,8 +179,8 @@ def update_state(conn, service, name, stamp, size, rows):
             key = hashlib.sha256(f"{service}:{stamp}:{size}".encode()).hexdigest()[:25]
             conn.execute("""INSERT INTO cmd_ark_build_outbox_v1(id,payload)
               VALUES (%s,%s) ON CONFLICT DO NOTHING""",
-              (key, Jsonb(payload(name, rows if not old else added, baseline=not old))))
-        log(f"{name}: structures={len(rows)} new={len(added)} baseline={not bool(old)}")
+              (key, Jsonb(payload(name, rows if not old else added, baseline=not old, excluded=len(uncertain)))))
+        log(f"{name}: structures={len(rows)} new={len(added)} baseline={not bool(old)} excluded={len(uncertain)}")
 
 def poll(conn, service):
     gs = api(service)
@@ -193,7 +206,7 @@ def poll(conn, service):
             if local.stat().st_size != size or ftp.size(remote) != size or ftp.sendcmd("MDTM " + remote) != stamp:
                 raise SafeError("save changed during download; retry next cycle")
             value = parse_file(local)
-    update_state(conn, service, name, stamp, size, value["structures"])
+    update_state(conn, service, name, stamp, size, value["structures"], value.get("uncertain", []))
 
 def flush(conn):
     # Check that the configured channel belongs to the intended community.
@@ -236,7 +249,15 @@ def run():
                         try_flush(conn)
                         for service in IDS:
                             try:
-                                poll(conn, service)
+                                for attempt in range(2):
+                                    try:
+                                        poll(conn, service)
+                                        break
+                                    except SafeError as exc:
+                                        if attempt or "during download" not in str(exc):
+                                            raise
+                                        log(f"service={service} save changing; retrying shortly")
+                                        time.sleep(8)
                             except Exception as exc:
                                 log(f"service={service} " + (str(exc) if isinstance(exc, SafeError) else type(exc).__name__))
                             try_flush(conn)
