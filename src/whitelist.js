@@ -31,7 +31,7 @@ function reviewPayload(row){
  const fields=[{name:'Joueur Discord',value:'<@'+row.user_id+'>',inline:true},{name:'Plateforme',value:sn(row.platform),inline:true},{name:row.platform==='Xbox'?'Gamertag Xbox':row.platform==='PlayStation'?'Identifiant PSN':'Nom Steam',value:sn(row.player)},{name:'EOS ID',value:validEOS(row.eos)?row.eos:'Identification automatique en attente (aucune saisie demandée au joueur)'},{name:'Identité',value:row.link_verified?'Compte déjà lié et vérifié':validEOS(row.eos)?'Identifiant proposé — vérifier l’identité du joueur avant d’accepter':'Recherche automatique via les connexions serveur'},{name:'État',value:statusLabel[row.state]||row.state}];
  if(row.actor)fields.push({name:'Administrateur',value:'<@'+row.actor+'>'});
  if(row.note)fields.push({name:'Information serveur',value:sn(row.note)});
- const actions=row.state==='pending'?[{...button('approve:'+row.id,'Accepter',3,'✅'),disabled:false},button('refuse:'+row.id,'Refuser',4,'❌'),button('revoke:'+row.id,'Annuler',2,'↩️'),...(!row.link_verified?[button('lookup:'+row.id,'Rechercher automatiquement',1,'🔍'),button('identity:'+row.id,'Associer EOS (staff)',2,'🪪')]:[])]:row.state==='awaiting_identity'?[button('lookup:'+row.id,'Rechercher automatiquement',1,'🔍'),button('identity:'+row.id,'Associer EOS (staff)',2,'🪪'),button('revoke:'+row.id,'Annuler cette demande',4,'↩️')]:row.state==='unconfirmed'?[button('check:'+row.id,'Vérifier sur Nitrado',1,'🔍'),button('retry:'+row.id,'Relancer l’ajout',2,'🔄'),button('confirm:'+row.id,'Confirmer après contrôle',3,'✅')]:[];
+ const actions=row.state==='pending'?[{...button('approve:'+row.id,'Accepter',3,'✅'),disabled:false},button('refuse:'+row.id,'Refuser',4,'❌'),button('revoke:'+row.id,'Annuler',2,'↩️'),...(!row.link_verified?[button('lookup:'+row.id,'Rechercher automatiquement',1,'🔍'),button('identity:'+row.id,'Associer EOS (staff)',2,'🪪')]:[])]:row.state==='awaiting_identity'?[button('platformtry:'+row.id,'Essayer ID plateforme',1,'🎮'),button('identity:'+row.id,'Associer EOS (staff)',2,'🪪'),button('revoke:'+row.id,'Annuler cette demande',4,'↩️')]:row.state==='unconfirmed'?[button('check:'+row.id,'Vérifier sur Nitrado',1,'🔍'),button('retry:'+row.id,'Relancer l’ajout',2,'🔄'),button('confirm:'+row.id,'Confirmer après contrôle',3,'✅')]:[];
  return {embeds:[{color:m.color,title:m.emoji+' WHITELIST — '+m.label,description:'Demande #'+row.id,fields,footer:{text:'CMD EXTINCTION • VALIDATION PRIVÉE'},timestamp:new Date(row.created_at).toISOString()}],components:actions.length?[{type:1,components:actions}]:[],allowedMentions:{parse:[]}};
 }
 function isReviewPrivate(ch,botId){
@@ -148,7 +148,7 @@ function scoped(i,channel){return i.guildId===GUILD&&i.channelId===channel&&Bool
 async function handle(i,db,env=process.env){
  if(!i.customId?.startsWith(PREFIX)||!(i.isButton?.()||i.isModalSubmit?.()||i.isStringSelectMenu?.()))return false;
  const [action,arg,choice]=i.customId.slice(PREFIX.length).split(':');
- if(!['apply','platform','status','submit','approve','refuse','revoke','cancel','check','retry','confirm','lookup','identity','setid'].includes(action))return false;
+ if(!['apply','platform','status','submit','approve','refuse','revoke','cancel','check','retry','confirm','lookup','platformtry','identity','setid'].includes(action))return false;
  if(String(env.RCON_GUILD_ID||'')!==GUILD){await reply(i,'Whitelist indisponible ici.');return true;}
  try{
   await init(db);
@@ -191,6 +191,19 @@ async function handle(i,db,env=process.env){
   if(action!=='identity')await i.deferReply({flags:FLAGS});
   let row=await db.one('SELECT * FROM ark_whitelist_requests WHERE id=$1 AND guild_id=$2',[arg,GUILD]);
   if(!row||!validMap(row.map)||(action!=='setid'&&(row.review_message!==i.message?.id||i.message?.author?.id!==i.client.user.id))){if(action==='identity')await reply(i,'Demande introuvable.');else await i.editReply('Demande introuvable.');return true;}
+  if(action==='platformtry'){
+   if(row.state!=='awaiting_identity'){await i.editReply('Cette demande n’est plus en attente.');return true;}
+   const platformId=String(row.player||'').trim();
+   if(!/^[a-zA-Z0-9 _.-]{3,80}$/.test(platformId)){await i.editReply('Identifiant de plateforme non compatible avec la commande RCON. Vérification manuelle nécessaire.');return true;}
+   const server=serverFor(row.map,env);
+   if(!server){await i.editReply('RCON non configuré pour cette carte.');return true;}
+   let result='uncertain';
+   try{result=whitelistResult(await request(server,'AllowPlayerToJoinNoCheck '+platformId));}catch{}
+   const note=result==='failed'?'Commande refusée par ARK. L’identifiant de plateforme seul n’est pas accepté ici.':'Commande envoyée avec l’identifiant de plateforme. Admission réelle non vérifiée : faire tester le joueur avant de confirmer.';
+   row=await db.one("UPDATE ark_whitelist_requests SET state='unconfirmed',actor=$2,note=$3,updated_at=now() WHERE id=$1 AND state='awaiting_identity' RETURNING *",[arg,i.user.id,note]);
+   if(row){await publishReview(i.client,db,row);await notify(i.client,row);}
+   await i.editReply(note);return true;
+  }
   if(['identity','lookup','setid'].includes(action)){
    if(!['pending','awaiting_identity'].includes(row.state)||row.link_verified){if(action==='identity')await reply(i,'Identité déjà vérifiée ou demande traitée.');else await i.editReply('Identité déjà vérifiée ou demande traitée.');return true;}
    if(action==='identity'){await i.showModal(staffModal(row));return true;}
