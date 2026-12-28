@@ -64,4 +64,94 @@ async function verifyNative(map,eos,env=process.env){
  }finally{ftp.close();}
  return false;
 }
-module.exports={verifyNative,includesEOS,matchesMap,listPaths};
+
+// Read-only admission audit. Never writes Nitrado files, changes passwords,
+// restarts a server, kicks players, or records their EOS IDs in logs.
+const AUDIT_KEYS=/(?:exclusive|white[-_ ]?list|join[-_ ]?no[-_ ]?check|access[-_ ]?list|allowed[-_ ]?players|password)/i;
+const SECRET_KEYS=/(?:admin|rcon|ftp|spectator|webhook|token|secret)/i;
+const idValues=value=>{
+ const result=new Set();
+ const walk=x=>{
+  if(typeof x==='string'){for(const item of x.split(/[\s,;]+/))if(EXACT_ID.test(item)||/^\d{17}$/.test(item))result.add(item.toLowerCase());}
+  else if(Array.isArray(x))x.forEach(walk);
+  else if(x&&typeof x==='object'){for(const [k,v] of Object.entries(x)){if(EXACT_ID.test(k)||/^\d{17}$/.test(k))result.add(k.toLowerCase());if(/^(?:id|eos|eos_id|steamid|steam_id|player_id|value)$/i.test(k))walk(v);}}
+ };
+ walk(value);return result;
+};
+function safeSettings(gs){
+ const fields=[],ids=new Set(),exclusiveIds=new Set(),passwordStates=[],flags=[];
+ for(const [section,config] of Object.entries(gs.settings||{})){
+  if(!config||typeof config!=='object')continue;
+  for(const [key,value] of Object.entries(config)){
+   if(!AUDIT_KEYS.test(key)||SECRET_KEYS.test(key))continue;
+   const safeKey=section+'.'+key;
+   if(/password/i.test(key)){
+    const present=typeof value==='string'?value.trim().length>0:typeof value==='boolean'?value:null;
+    fields.push({key:safeKey,kind:'password',present});passwordStates.push(present);continue;
+   }
+   const norm=String(value??'').trim().toLowerCase();
+   if(/^(?:true|false|1|0|on|off|yes|no)$/.test(norm)&&!Array.isArray(value)){
+    const enabled=/^(?:true|1|on|yes)$/.test(norm);
+    fields.push({key:safeKey,kind:'flag',enabled});if(/exclusive/i.test(key))flags.push(enabled);continue;
+   }
+   const list=idValues(value);
+   const target=/exclusive/i.test(key)?exclusiveIds:ids;
+   list.forEach(id=>target.add(id));
+   fields.push({key:safeKey,kind:'list_or_other',ids:list.size,empty:value==null||value===''||(Array.isArray(value)&&value.length===0)});
+  }
+ }
+ return {fields,ids,exclusiveIds,exclusive:flags.length?(flags.every(x=>x===true)?true:flags.every(x=>x===false)?false:null):null,password:passwordStates.includes(true)?true:passwordStates.length&&passwordStates.every(x=>x===false)?false:null};
+}
+async function auditFiles(gs,env){
+ const result={normal:new Set(),exclusive:new Set(),normalReadable:false,exclusiveReadable:false};
+ const f=gs.credentials?.ftp;if(!f?.hostname||!f?.username||!f?.password)return result;
+ const {Client}=require('basic-ftp'),{Writable}=require('node:stream');
+ const ftp=new Client(5000);
+ try{
+  await ftp.access({host:f.hostname,port:Number(f.port||21),user:f.username,password:f.password,secure:env.NITRADO_FTP_TLS==='true'});
+  for(const type of ['normal','exclusive']){
+   const paths=listPaths(gs).map(p=>type==='normal'?p:p.replace('PlayersJoinNoCheckList.txt','PlayersExclusiveJoinList.txt'));
+   for(const p of paths){
+    try{
+     const size=await ftp.size(p);if(!Number.isFinite(size)||size<0||size>1000000)continue;
+     const chunks=[];let total=0;
+     if(size)await ftp.downloadTo(new Writable({write(chunk,enc,cb){total+=chunk.length;if(total>1000000)return cb(Error('list_limit'));chunks.push(Buffer.from(chunk));cb();}}),p);
+     if(total!==size)continue;
+     result[type+'Readable']=true;
+     idValues(Buffer.concat(chunks).toString('utf8').replace(/^\uFEFF/,'')).forEach(id=>result[type].add(id));
+    }catch{}
+   }
+  }
+ }catch{}finally{ftp.close();}
+ return result;
+}
+async function auditAccess(env=process.env){
+ const db=require('./db'),vault=require('./crypto'),call=require('./inventory').request;
+ const config=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',['1413520544657313904']))?.config;
+ const token=config?.nitrado_token_enc?vault.decrypt(config.nitrado_token_enc):env.NITRADO_TOKEN;
+ if(!token){console.warn('ARK access audit token unavailable');return;}
+ const services=(await Promise.all(SERVICE_IDS.map(id=>gameserver(token,id).catch(()=>null)))).filter(Boolean);
+ for(const map of MAPS){
+  const found=services.filter(gs=>matchesMap(gs,map,env));
+  if(found.length!==1){console.warn('ARK access audit '+map+' server_unverified');continue;}
+  const gs=found[0],settings=safeSettings(gs);
+  const files=await auditFiles(gs,env);
+  const trusted=new Set([...settings.ids,...settings.exclusiveIds,...files.normal,...files.exclusive]);
+  const p='RCON_'+map+'_',server={host:env[p+'HOST'],port:Number(env[p+'PORT']),password:env[p+'PASSWORD']||env.RCON_PASSWORD};
+  let online=null,onlineInList=null;
+  if(server.host&&server.port&&server.password){
+   try{
+    const reply=String(await call(server,'ListPlayers'));
+    const matches=reply.split(/\r?\n/).map(x=>x.match(/^\s*\d+\.\s+.+,\s*([a-f0-9]{32})\s*$/i)).filter(Boolean);
+    if(matches.length||/no players connected/i.test(reply)){const active=new Set(matches.map(x=>x[1].toLowerCase()));online=active.size;onlineInList=[...active].filter(id=>trusted.has(id)).length;}
+   }catch{}
+  }
+  let approved=0,waiting=0;
+  try{const counts=await db.one("SELECT count(*) FILTER(WHERE state='approved')::int AS approved,count(*) FILTER(WHERE state IN('pending','unconfirmed','processing'))::int AS waiting FROM ark_whitelist_requests WHERE guild_id=$1 AND map=$2",['1413520544657313904',map]);approved=counts?.approved||0;waiting=counts?.waiting||0;}catch{}
+  const summary={map,exclusive:settings.exclusive,passwordSet:settings.password,configFields:settings.fields,normalFileReadable:files.normalReadable,normalFileCount:files.normal.size,exclusiveFileReadable:files.exclusiveReadable,exclusiveFileCount:files.exclusive.size,existingListCount:trusted.size,online,onlineInList,approved,waiting};
+  console.log('ARK access audit '+JSON.stringify(summary));
+ }
+ console.log('ARK access audit complete read_only=true');
+}
+
+module.exports={verifyNative,includesEOS,matchesMap,listPaths,auditAccess,safeSettings};
