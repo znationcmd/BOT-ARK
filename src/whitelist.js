@@ -183,7 +183,7 @@ async function handle(i,db,env=process.env){
   await reviewChannel(i.client);
   if(action!=='identity')await i.deferReply({flags:FLAGS});
   let row=await db.one('SELECT * FROM ark_whitelist_requests WHERE id=$1 AND guild_id=$2',[arg,GUILD]);
-  if(!row||!validMap(row.map)||row.review_message!==i.message?.id||i.message?.author?.id!==i.client.user.id){if(action==='identity')await reply(i,'Demande introuvable.');else await i.editReply('Demande introuvable.');return true;}
+  if(!row||!validMap(row.map)||(action!=='setid'&&(row.review_message!==i.message?.id||i.message?.author?.id!==i.client.user.id))){if(action==='identity')await reply(i,'Demande introuvable.');else await i.editReply('Demande introuvable.');return true;}
   if(['identity','lookup','setid'].includes(action)){
    if(!['pending','awaiting_identity'].includes(row.state)||row.link_verified){if(action==='identity')await reply(i,'Identité déjà vérifiée ou demande traitée.');else await i.editReply('Identité déjà vérifiée ou demande traitée.');return true;}
    if(action==='identity'){await i.showModal(staffModal(row));return true;}
