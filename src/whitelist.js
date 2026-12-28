@@ -31,7 +31,7 @@ function reviewPayload(row){
  const fields=[{name:'Joueur Discord',value:'<@'+row.user_id+'>',inline:true},{name:'Plateforme',value:sn(row.platform),inline:true},{name:row.platform==='Xbox'?'Gamertag Xbox':row.platform==='PlayStation'?'Identifiant PSN':'Nom Steam',value:sn(row.player)},{name:'EOS ID',value:validEOS(row.eos)?row.eos:'Identification automatique en attente (aucune saisie demandée au joueur)'},{name:'Identité',value:row.link_verified?'Compte déjà lié et vérifié':validEOS(row.eos)?'Identifiant proposé — vérifier l’identité du joueur avant d’accepter':'Recherche automatique via les connexions serveur'},{name:'État',value:statusLabel[row.state]||row.state}];
  if(row.actor)fields.push({name:'Administrateur',value:'<@'+row.actor+'>'});
  if(row.note)fields.push({name:'Information serveur',value:sn(row.note)});
- const actions=row.state==='pending'?[button('approve:'+row.id,'Accepter',3,'✅'),button('refuse:'+row.id,'Refuser',4,'❌')]:row.state==='awaiting_identity'?[button('platformtry:'+row.id,'Inscrire ID plateforme',1,'🎮'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:row.state==='unconfirmed'?[button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:[];
+ const actions=row.state==='pending'?[button('approve:'+row.id,'Accepter',3,'✅'),button('refuse:'+row.id,'Refuser',4,'❌')]:row.state==='awaiting_identity'?[button('platformtry:'+row.id,'Rechercher ID ARK',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:row.state==='unconfirmed'?[button('platformtry:'+row.id,'Revérifier accès',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:[];
  return {embeds:[{color:m.color,title:m.emoji+' WHITELIST — '+m.label,description:'Demande #'+row.id,fields,footer:{text:'CMD EXTINCTION • VALIDATION PRIVÉE'},timestamp:new Date(row.created_at).toISOString()}],components:actions.length?[{type:1,components:actions}]:[],allowedMentions:{parse:[]}};
 }
 function isReviewPrivate(ch,botId){
@@ -210,17 +210,12 @@ async function handle(i,db,env=process.env){
   let row=await db.one('SELECT * FROM ark_whitelist_requests WHERE id=$1 AND guild_id=$2',[arg,GUILD]);
   if(!row||!validMap(row.map)||(action!=='setid'&&(row.review_message!==i.message?.id||i.message?.author?.id!==i.client.user.id))){if(action==='identity')await reply(i,'Demande introuvable.');else await i.editReply('Demande introuvable.');return true;}
   if(action==='platformtry'){
-   if(row.state!=='awaiting_identity'){await i.editReply('Cette demande n’est plus en attente.');return true;}
-   const platformId=String(row.player||'').trim();
-   if(!/^[a-zA-Z0-9 _.-]{3,80}$/.test(platformId)){await i.editReply('Identifiant de plateforme non compatible avec la commande RCON. Vérification manuelle nécessaire.');return true;}
-   const server=serverFor(row.map,env);
-   if(!server){await i.editReply('RCON non configuré pour cette carte.');return true;}
-   let result='uncertain';
-   try{result=whitelistResult(await request(server,'AllowPlayerToJoinNoCheck '+platformId));}catch{}
-   const note=result==='failed'?'Commande refusée par ARK. L’identifiant de plateforme seul n’est pas accepté ici.':'Commande envoyée avec l’identifiant de plateforme. Admission réelle non vérifiée : faire tester le joueur avant de confirmer.';
-   row=await db.one("UPDATE ark_whitelist_requests SET state='unconfirmed',actor=$2,note=$3,updated_at=now() WHERE id=$1 AND state='awaiting_identity' RETURNING *",[arg,i.user.id,note]);
-   if(row){await publishReview(i.client,db,row);await notify(i.client,row);}
-   await i.editReply(note);return true;
+   if(!['awaiting_identity','unconfirmed'].includes(row.state)){await i.editReply('Demande déjà traitée.');return true;}
+   const current=await syncPlatformRequest(db,row,env);
+   await publishReview(i.client,db,current);
+   if(current.state==='approved')await notify(i.client,current);
+   await i.editReply(current.state==='approved'?'Identifiant retrouvé et inscription native Nitrado confirmée.':'Inscription non confirmée : aucun identifiant ARK vérifiable ou aucune preuve native Nitrado. La demande reste conservée.');
+   return true;
   }
   if(['identity','lookup','setid'].includes(action)){
    if(!['pending','awaiting_identity'].includes(row.state)||row.link_verified){if(action==='identity')await reply(i,'Identité déjà vérifiée ou demande traitée.');else await i.editReply('Identité déjà vérifiée ou demande traitée.');return true;}
