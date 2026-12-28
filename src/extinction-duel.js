@@ -1077,6 +1077,12 @@ const CREATURES=[
 ["Fairy WyvernCorn","Primal Chaos",145,29,"🔥"],
 ["Spirit DodoRex","Primal Chaos",145,29,"🔥"],
 ["Volcanic DodoRex","Primal Chaos",145,29,"🔥"]
+,
+["Alpha Boss Jerboa","Primal Nemesis",155,30,"👑"],
+["Alpha Boss Skeletal Jerboa","Primal Nemesis",155,30,"👑"],
+["Alpha Loot Boss","Primal Nemesis",155,30,"👑"],
+["Apex Loot Boss","Primal Nemesis",155,30,"👑"],
+["Elemental Loot Boss","Primal Nemesis",155,30,"👑"]
 ].map(([name,family,hp,attack,emoji],id)=>({id,name,family,hp,attack,emoji}));
 const commands=()=>[
  new SlashCommandBuilder().setName('extinction-duel').setDescription('Voir tes cartes EXTINCTION DUEL'),
