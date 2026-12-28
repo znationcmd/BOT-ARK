@@ -212,13 +212,13 @@ async function handle(i,db,env=process.env){
    await i.editReply({content:published?'✅ **'+MAPS[arg].label+'** — demande envoyée au staff.\n'+statusText(row,arg):'**'+MAPS[arg].label+'** — demande enregistrée. Envoi au staff en attente.',components:[{type:1,components:[button('status:'+arg,'Voir mon statut',2,'📋')]}]});
    return true;
   }
-  if(!(i.isButton()||(action==='setid'&&i.isModalSubmit?.()))||!scoped(i,REVIEW)||!i.memberPermissions?.has(8n)||!/^\d+$/.test(arg)){await reply(i,'Action réservée aux administrateurs.');return true;}
+  if(!(i.isButton()||(['setid','savecharacter'].includes(action)&&i.isModalSubmit?.()))||!scoped(i,REVIEW)||!i.memberPermissions?.has(8n)||!/^\d+$/.test(arg)){await reply(i,'Action réservée aux administrateurs.');return true;}
   await reviewChannel(i.client);
-  if(!['identity','character'].includes(action))await i.deferReply({flags:FLAGS});
+  if(!['identity','character','savecharacter'].includes(action))await i.deferReply({flags:FLAGS});
   let row=await db.one('SELECT * FROM ark_whitelist_requests WHERE id=$1 AND guild_id=$2',[arg,GUILD]);
-  if(!row||!validMap(row.map)||(action!=='setid'&&(row.review_message!==i.message?.id||i.message?.author?.id!==i.client.user.id))){if(action==='identity')await reply(i,'Demande introuvable.');else await i.editReply('Demande introuvable.');return true;}
+  if(!row||!validMap(row.map)||(!['setid','savecharacter'].includes(action)&&(row.review_message!==i.message?.id||i.message?.author?.id!==i.client.user.id))){if(action==='identity')await reply(i,'Demande introuvable.');else await i.editReply('Demande introuvable.');return true;}
   if(action==='character'){
-   if(!['awaiting_identity','unconfirmed'].includes(row.state)){await i.editReply('Demande déjà traitée.');return true;}
+   if(!['awaiting_identity','unconfirmed'].includes(row.state)){await reply(i,'Demande déjà traitée.');return true;}
    await i.showModal(characterModal(row));return true;
   }
   if(action==='savecharacter'){
