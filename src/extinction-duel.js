@@ -22,8 +22,15 @@ async function profile(id){let p=await get('user:'+id);if(!p){p=starter();await 
 const card=id=>CREATURES[id];
 const draw=()=>Math.floor(Math.random()*CREATURES.length);
 const button=(id,label,style=2,disabled=false)=>({type:2,custom_id:'extduel:'+id,label,style,disabled});
-const actions=(g,disabled=false)=>[{type:1,components:[button(g.id+':attack','⚔️ Attaquer',1,disabled),button(g.id+':guard','🛡️ Défendre',2,disabled),button(g.id+':special','✨ Spécial',3,disabled)]}];
-function view(g){const a=g.players[g.turn],b=g.players[1-g.turn];return {content:'🃏 **EXTINCTION DUEL — COMBAT**\n'+g.players.map((p,n)=>'<@'+p.id+'> · '+card(p.card).emoji+' **'+card(p.card).name+'** · ❤️ '+p.hp+'/'+card(p.card).hp+(p.guard?' · 🛡️':'')).join('\n')+'\n\n🎯 Tour de <@'+a.id+'>\n'+(g.log||'Que le meilleur gagne !'),components:actions(g),allowedMentions:{parse:[]}}}
+const actions=(g)=>[{type:1,components:[button(g.id+':attack','⚔️ Attaquer',1),button(g.id+':guard','🛡️ Défendre',2),button(g.id+':special','✨ Spécial',3),button(g.id+':switch','🔄 Changer',2)]}];
+function view(g){
+ const content='🃏 **EXTINCTION DUEL — 3 CONTRE 3**\n'+g.players.map(p=>'<@'+p.id+'> · '+(p.team?p.team.map((c,n)=>(n===p.active?'▶ ':'')+card(c.id).name+' ❤️ '+c.hp).join(' | '):'Équipe à choisir')).join('\n')+'\n\n'+(g.log||'');
+ let components=[];
+ if(g.phase==='invite')components=[{type:1,components:[button(g.id+':accept','Accepter le défi',3),button(g.id+':decline','Refuser',4)]}];
+ if(g.phase==='select')components=[{type:1,components:[button(g.id+':choose','Choisir mes 3 cartes',1)]}];
+ if(g.phase==='play')components=actions(g);
+ return {content:content+(g.phase==='play'?'\n🎯 Tour de <@'+g.players[g.turn].id+'>':''),components,allowedMentions:{parse:[]}}
+}
 async function handle(i){
  if(i.isButton()&&i.customId.startsWith('extduel:panel:')){
   const action=i.customId.split(':')[2];
@@ -32,11 +39,11 @@ async function handle(i){
   await i.reply({content:'Action indisponible.',flags:MessageFlags.Ephemeral});return true
  }
 
- if(!(i.isChatInputCommand()&&i.commandName.startsWith('extinction-'))&&!(i.isButton()&&i.customId.startsWith('extduel:')))return false;
+ if(!(i.isChatInputCommand()&&i.commandName.startsWith('extinction-'))&&!((i.isButton()||i.isStringSelectMenu())&&i.customId.startsWith('extduel:')))return false;
  return db.tx(async()=>{await db.query('SELECT pg_advisory_xact_lock(82736419)');return handleLocked(i)});
 }
 async function handleLocked(i){
- const command=i.isChatInputCommand()&&['extinction-duel','extinction-booster','extinction-defier','extinction-echange'].includes(i.commandName),press=i.isButton()&&i.customId.startsWith('extduel:');
+ const command=i.isChatInputCommand()&&['extinction-duel','extinction-booster','extinction-defier','extinction-echange'].includes(i.commandName),press=(i.isButton()||i.isStringSelectMenu())&&i.customId.startsWith('extduel:');
  if(!command&&!press)return false;
  const channels={'extinction-duel':'1587202726117376193','extinction-defier':'1587202726117376193','extinction-echange':'1587203226338594960','extinction-booster':'1587203508988547132'};
  const expected=command?channels[i.commandName]:i.customId.startsWith('extduel:trade:')?'1587203226338594960':'1587202726117376193';
@@ -67,20 +74,17 @@ async function handleLocked(i){
  }
  if(command&&i.commandName==='extinction-duel'){const p=await profile(i.user.id);await i.reply({content:'🃏 **EXTINCTION DUEL — Ta collection**\n'+p.cards.map(id=>'#'+id+' '+card(id).emoji+' '+card(id).name+' · '+card(id).family+' · ❤️'+card(id).hp+' ⚔️'+card(id).attack).join('\n')+'\n🏆 '+p.wins+' victoire(s) · '+p.losses+' défaite(s)',flags:MessageFlags.Ephemeral});return true}
  if(command&&i.commandName==='extinction-booster'){const p=await profile(i.user.id),now=Date.now(),wait=43200000-(now-p.lastBooster);if(wait>0){await i.reply({content:'⏳ Prochain booster dans '+Math.ceil(wait/3600000)+' h.',flags:MessageFlags.Ephemeral});return true}const won=[draw(),draw(),draw()];p.cards.push(...won);p.lastBooster=now;await set('user:'+i.user.id,p);await i.reply({content:'🎁 **Booster EXTINCTION DUEL**\n'+won.map(id=>card(id).emoji+' **'+card(id).name+'** ('+card(id).family+')').join('\n'),flags:MessageFlags.Ephemeral});return true}
- if(command&&i.commandName==='extinction-defier'){const other=i.options.getUser('joueur',true);if(other.bot||other.id===i.user.id){await i.reply({content:'Choisis un autre joueur humain.',flags:MessageFlags.Ephemeral});return true}const p=await profile(i.user.id),q=await profile(other.id);const id=i.id;const g={id,guild:i.guildId,players:[{id:i.user.id,card:p.cards[0],hp:card(p.cards[0]).hp,guard:false},{id:other.id,card:q.cards[0],hp:card(q.cards[0]).hp,guard:false}],turn:0,created:Date.now(),log:'Défi lancé ! Chaque joueur joue à son tour.'};await set('game:'+id,g);await i.reply(view(g));return true}
- if(press){const [id,action]=i.customId.slice(8).split(':');const g=await get('game:'+id);if(!g||g.guild!==i.guildId||g.done||Date.now()-g.created>86400000){await i.reply({content:'Ce duel est terminé ou expiré.',flags:MessageFlags.Ephemeral});return true}const a=g.players[g.turn],b=g.players[1-g.turn];if(i.user.id!==a.id){await i.reply({content:'Ce n’est pas ton tour.',flags:MessageFlags.Ephemeral});return true}if(action==='guard'){a.guard=true;g.log='🛡️ <@'+a.id+'> se protège.'}else{const base=card(a.card).attack;const damage=Math.max(1,Math.floor((action==='special'?base*1.35:base)*(b.guard?0.5:1)));b.hp=Math.max(0,b.hp-damage);b.guard=false;g.log=(action==='special'?'✨ Attaque spéciale':'⚔️ Attaque')+' : '+damage+' dégâts !'}if(b.hp<=0){g.done=true;const winner=await profile(a.id),loser=await profile(b.id);winner.wins++;loser.losses++;await set('user:'+a.id,winner);await set('user:'+b.id,loser);g.log+='\n🏆 <@'+a.id+'> remporte le duel !'}else g.turn=1-g.turn;await set('game:'+id,g);const v=view(g);if(g.done)v.components=actions(g,true);await i.update(v);return true}
- }catch(e){console.error('Extinction Duel:',e.message);if(i.deferred||i.replied)await i.followUp({content:'⚠️ Duel momentanément indisponible.',flags:MessageFlags.Ephemeral});else await i.reply({content:'⚠️ Duel momentanément indisponible.',flags:MessageFlags.Ephemeral});return true}
- return false;
-}
+ if(command&&i.commandName==='extinction-defier'){
+ const other=i.options.getUser('joueur',true);if(other.bot||other.id===i.user.id){await i.reply({content:'Choisis un autre joueur humain.',flags:MessageFlags.Ephemeral});return true}
+ const g={id:i.id,guild:i.guildId,players:[{id:i.user.id},{id:other.id}],turn:0,created:Date.now(),phase:'invite',log:'<@'+other.id+'> est invité à combattre.'};await set('game:'+g.id,g);await i.reply(view(g));return true}
+ if(press){
+ const [id,action]=i.customId.slice(8).split(':'),g=await get('game:'+id),deny=content=>i.reply({content,flags:MessageFlags.Ephemeral});
+ if(!g||!g.phase||g.guild!==i.guildId||g.phase==='done'||Date.now()-g.created>86400000){await deny('Duel terminé ou expiré.');return true}
+ const p=g.players.find(x=>x.id===i.user.id);if(!p){await deny('Tu ne participes pas à ce duel.');return true}
+ if(g.phase==='invite'&&['accept','decline'].includes(action)){if(p!==g.players[1]){await deny('Seul le joueur invité peut répondre.');return true}g.phase=action==='accept'?'select':'done';g.log=action==='accept'?'Choisissez vos trois cartes.':'Défi refusé.'}
+ else if(g.phase==='select'&&action==='choose'){const profileData=await profile(p.id);const ids=[...new Set(profileData.cards)];if(ids.length<3){await deny('Il faut trois cartes différentes.');return true}await i.reply({content:'Sélectionne trois cartes différentes.',flags:MessageFlags.Ephemeral,components:[{type:1,components:[{type:3,custom_id:'extduel:'+id+':team',min_values:3,max_values:3,options:ids.slice(0,25).map(x=>({label:card(x).name,value:String(x)}))}]}]});return true}
+ else if(g.phase==='select'&&action==='team'&&i.isStringSelectMenu()){const ids=i.values.map(Number),pr=await profile(p.id);if(ids.length!==3||new Set(ids).size!==3||ids.some(x=>!pr.cards.includes(x))){await deny('Équipe invalide.');return true}p.team=ids.map(x=>({id:x,hp:card(x).hp,guard:false,special:false}));p.active=0;if(g.players.every(x=>x.team)){g.phase='play';g.log='Le combat commence !'}await set('game:'+id,g);await i.update({content:'Équipe enregistrée !',components:[]});const channel=await i.client.channels.fetch(i.channelId);const m=await channel.messages.fetch(g.id===id?g.messageId:'').catch(()=>null);if(m)await m.edit(view(g));return true}
+ else if(g.phase==='play'){if(p!==g.players[g.turn]){await deny('Ce n’est pas ton tour.');return true}const q=g.players[1-g.turn],a=p.team[p.active],b=q.team[q.active];if(action==='switch'){const n=p.team.findIndex((x,n)=>n!==p.active&&x.hp>0);if(n<0){await deny('Aucune autre carte disponible.');return true}p.active=n;g.log='🔄 Changement de créature.'}else if(action==='guard'){a.guard=true;g.log='🛡️ Défense activée.'}else if(['attack','special'].includes(action)){if(action==='special'&&a.special){await deny('Pouvoir spécial déjà utilisé par cette carte.');return true}if(action==='special')a.special=true;const damage=Math.floor(card(a.id).attack*(action==='special'?1.5:1)*(b.guard?0.5:1));b.hp=Math.max(0,b.hp-damage);b.guard=false;g.log='⚔️ '+damage+' dégâts !';if(!b.hp){const next=q.team.findIndex(x=>x.hp>0);if(next<0){g.phase='done';g.log+='\n🏆 <@'+p.id+'> gagne !';const w=await profile(p.id),l=await profile(q.id);w.wins++;l.losses++;await set('user:'+p.id,w);await set('user:'+q.id,l)}else q.active=next}}else{await deny('Action invalide.');return true}g.turn=1-g.turn}
+ else{await deny('Action indisponible.');return true}
+ g.messageId=i.message.id;await set('game:'+id,g);await i.update(view(g));return true}
 
-async function panels(client){
- if(!client?.isReady())return;
- const configs=[
- ['1587202726117376193','⚔️ EXTINCTION DUEL','Collectionne les créatures et défie les joueurs. Utilise /extinction-defier pour choisir ton adversaire.','collection','Ma collection'],
- ['1587203226338594960','🤝 ÉCHANGES DE CARTES','Propose une carte contre une autre avec /extinction-echange. Le destinataire doit accepter.','collection','Voir mes cartes'],
- ['1587203508988547132','🎁 PACKS EXTINCTION DUEL','Ouvre gratuitement trois cartes toutes les 12 heures. Les achats payants ne sont pas encore disponibles.','booster','Ouvrir mon booster gratuit']
- ];
- for(const [id,title,description,action,label] of configs){try{const c=await client.channels.fetch(id);if(!c?.isTextBased())continue;const payload={embeds:[{title,description,color:0x7928ca}],components:[{type:1,components:[button('panel:'+action,label,3)]}]};const saved=await get('panel:'+id);let m;if(saved)try{m=await c.messages.fetch(saved)}catch{}if(m)await m.edit(payload);else{m=await c.send(payload);await set('panel:'+id,m.id)}}catch(e){console.warn('Extinction Duel panel',id,e.message)}}
-}
-
-module.exports={commands,handle,CREATURES,panels};
