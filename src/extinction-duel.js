@@ -13,6 +13,7 @@ const commands=()=>[
  new SlashCommandBuilder().setName('extinction-duel').setDescription('Voir tes cartes EXTINCTION DUEL'),
  new SlashCommandBuilder().setName('extinction-booster').setDescription('Ouvrir un booster gratuit toutes les 12 heures'),
  new SlashCommandBuilder().setName('extinction-defier').setDescription('Défier un joueur dans EXTINCTION DUEL').addUserOption(o=>o.setName('joueur').setDescription('Ton adversaire').setRequired(true))
+,new SlashCommandBuilder().setName('extinction-echange').setDescription('Proposer un échange de cartes à un joueur').addUserOption(o=>o.setName('joueur').setDescription('Partenaire').setRequired(true)).addIntegerOption(o=>o.setName('donner').setDescription('Numéro de ta carte').setRequired(true).addChoices(...CREATURES.map(c=>({name:c.name,value:c.id})))).addIntegerOption(o=>o.setName('recevoir').setDescription('Carte demandée').setRequired(true).addChoices(...CREATURES.map(c=>({name:c.name,value:c.id}))))
 ].map(c=>c.setDMPermission(false).toJSON());
 async function get(k){const r=await db.one('SELECT value FROM ark_system WHERE key=$1',[KEY+k]);try{return JSON.parse(r?.value||'null')}catch{return null}}
 async function set(k,v){await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[KEY+k,JSON.stringify(v)])}
@@ -24,11 +25,36 @@ const button=(id,label,style=2,disabled=false)=>({type:2,custom_id:'extduel:'+id
 const actions=(g,disabled=false)=>[{type:1,components:[button(g.id+':attack','⚔️ Attaquer',1,disabled),button(g.id+':guard','🛡️ Défendre',2,disabled),button(g.id+':special','✨ Spécial',3,disabled)]}];
 function view(g){const a=g.players[g.turn],b=g.players[1-g.turn];return {content:'🃏 **EXTINCTION DUEL — COMBAT**\n'+g.players.map((p,n)=>'<@'+p.id+'> · '+card(p.card).emoji+' **'+card(p.card).name+'** · ❤️ '+p.hp+'/'+card(p.card).hp+(p.guard?' · 🛡️':'')).join('\n')+'\n\n🎯 Tour de <@'+a.id+'>\n'+(g.log||'Que le meilleur gagne !'),components:actions(g),allowedMentions:{parse:[]}}}
 async function handle(i){
- const command=i.isChatInputCommand()&&['extinction-duel','extinction-booster','extinction-defier'].includes(i.commandName),press=i.isButton()&&i.customId.startsWith('extduel:');
+ if(!(i.isChatInputCommand()&&i.commandName.startsWith('extinction-'))&&!(i.isButton()&&i.customId.startsWith('extduel:')))return false;
+ return db.tx(async()=>{await db.query('SELECT pg_advisory_xact_lock(82736419)');return handleLocked(i)});
+}
+async function handleLocked(i){
+ const command=i.isChatInputCommand()&&['extinction-duel','extinction-booster','extinction-defier','extinction-echange'].includes(i.commandName),press=i.isButton()&&i.customId.startsWith('extduel:');
  if(!command&&!press)return false;
  if(!i.guildId){await i.reply({content:'Jeu disponible uniquement sur le serveur Discord.',flags:MessageFlags.Ephemeral});return true}
  try{
- if(command&&i.commandName==='extinction-duel'){const p=await profile(i.user.id);await i.reply({content:'🃏 **EXTINCTION DUEL — Ta collection**\n'+p.cards.map(id=>card(id).emoji+' '+card(id).name+' · '+card(id).family+' · ❤️'+card(id).hp+' ⚔️'+card(id).attack).join('\n')+'\n🏆 '+p.wins+' victoire(s) · '+p.losses+' défaite(s)',flags:MessageFlags.Ephemeral});return true}
+
+ if(command&&i.commandName==='extinction-echange'){
+  const other=i.options.getUser('joueur',true),give=i.options.getInteger('donner',true),take=i.options.getInteger('recevoir',true);
+  if(other.bot||other.id===i.user.id||give===take||!card(give)||!card(take)){await i.reply({content:'Échange invalide.',flags:MessageFlags.Ephemeral});return true}
+  const a=await profile(i.user.id),b=await profile(other.id);
+  if(!a.cards.includes(give)||!b.cards.includes(take)){await i.reply({content:'Les cartes demandées ne sont pas disponibles.',flags:MessageFlags.Ephemeral});return true}
+  const t={id:i.id,guild:i.guildId,from:i.user.id,to:other.id,give,take,expires:Date.now()+86400000,status:'pending'};
+  await set('trade:'+t.id,t);
+  await i.reply({content:'🤝 **EXTINCTION DUEL — ÉCHANGE**\n<@'+t.from+'> propose **'+card(give).name+'** contre **'+card(take).name+'** à <@'+t.to+'>.\nExpiration : 24 heures.',components:[{type:1,components:[button('trade:'+t.id+':accept','Accepter',3),button('trade:'+t.id+':reject','Refuser / Annuler',4)]}],allowedMentions:{users:[t.to]}});return true
+ }
+ if(press&&i.customId.startsWith('extduel:trade:')){
+  const [, ,id,action]=i.customId.split(':'),t=await get('trade:'+id);
+  if(!t||t.guild!==i.guildId||t.status!=='pending'||Date.now()>t.expires){await i.reply({content:'Offre expirée ou déjà traitée.',flags:MessageFlags.Ephemeral});return true}
+  if((action==='accept'&&i.user.id!==t.to)||(action==='reject'&&![t.from,t.to].includes(i.user.id))||!['accept','reject'].includes(action)){await i.reply({content:'Tu ne peux pas valider cette offre.',flags:MessageFlags.Ephemeral});return true}
+  if(action==='reject'){t.status='cancelled';await set('trade:'+id,t);await i.update({content:'❌ Échange refusé ou annulé.',components:[]});return true}
+  const a=await profile(t.from),b=await profile(t.to);
+  if(!a.cards.includes(t.give)||!b.cards.includes(t.take)){t.status='unavailable';await set('trade:'+id,t);await i.update({content:'⚠️ Une carte n’est plus disponible. Échange annulé.',components:[]});return true}
+  a.cards.splice(a.cards.indexOf(t.give),1);b.cards.splice(b.cards.indexOf(t.take),1);a.cards.push(t.take);b.cards.push(t.give);
+  await set('user:'+t.from,a);await set('user:'+t.to,b);t.status='accepted';await set('trade:'+id,t);
+  await i.update({content:'✅ **Échange effectué !**\n<@'+t.from+'> reçoit **'+card(t.take).name+'**.\n<@'+t.to+'> reçoit **'+card(t.give).name+'**.',components:[],allowedMentions:{parse:[]}});return true
+ }
+ if(command&&i.commandName==='extinction-duel'){const p=await profile(i.user.id);await i.reply({content:'🃏 **EXTINCTION DUEL — Ta collection**\n'+p.cards.map(id=>'#'+id+' '+card(id).emoji+' '+card(id).name+' · '+card(id).family+' · ❤️'+card(id).hp+' ⚔️'+card(id).attack).join('\n')+'\n🏆 '+p.wins+' victoire(s) · '+p.losses+' défaite(s)',flags:MessageFlags.Ephemeral});return true}
  if(command&&i.commandName==='extinction-booster'){const p=await profile(i.user.id),now=Date.now(),wait=43200000-(now-p.lastBooster);if(wait>0){await i.reply({content:'⏳ Prochain booster dans '+Math.ceil(wait/3600000)+' h.',flags:MessageFlags.Ephemeral});return true}const won=[draw(),draw(),draw()];p.cards.push(...won);p.lastBooster=now;await set('user:'+i.user.id,p);await i.reply({content:'🎁 **Booster EXTINCTION DUEL**\n'+won.map(id=>card(id).emoji+' **'+card(id).name+'** ('+card(id).family+')').join('\n'),flags:MessageFlags.Ephemeral});return true}
  if(command&&i.commandName==='extinction-defier'){const other=i.options.getUser('joueur',true);if(other.bot||other.id===i.user.id){await i.reply({content:'Choisis un autre joueur humain.',flags:MessageFlags.Ephemeral});return true}const p=await profile(i.user.id),q=await profile(other.id);const id=i.id;const g={id,guild:i.guildId,players:[{id:i.user.id,card:p.cards[0],hp:card(p.cards[0]).hp,guard:false},{id:other.id,card:q.cards[0],hp:card(q.cards[0]).hp,guard:false}],turn:0,created:Date.now(),log:'Défi lancé ! Chaque joueur joue à son tour.'};await set('game:'+id,g);await i.reply(view(g));return true}
  if(press){const [id,action]=i.customId.slice(8).split(':');const g=await get('game:'+id);if(!g||g.guild!==i.guildId||g.done||Date.now()-g.created>86400000){await i.reply({content:'Ce duel est terminé ou expiré.',flags:MessageFlags.Ephemeral});return true}const a=g.players[g.turn],b=g.players[1-g.turn];if(i.user.id!==a.id){await i.reply({content:'Ce n’est pas ton tour.',flags:MessageFlags.Ephemeral});return true}if(action==='guard'){a.guard=true;g.log='🛡️ <@'+a.id+'> se protège.'}else{const base=card(a.card).attack;const damage=Math.max(1,Math.floor((action==='special'?base*1.35:base)*(b.guard?0.5:1)));b.hp=Math.max(0,b.hp-damage);b.guard=false;g.log=(action==='special'?'✨ Attaque spéciale':'⚔️ Attaque')+' : '+damage+' dégâts !'}if(b.hp<=0){g.done=true;const winner=await profile(a.id),loser=await profile(b.id);winner.wins++;loser.losses++;await set('user:'+a.id,winner);await set('user:'+b.id,loser);g.log+='\n🏆 <@'+a.id+'> remporte le duel !'}else g.turn=1-g.turn;await set('game:'+id,g);const v=view(g);if(g.done)v.components=actions(g,true);await i.update(v);return true}
