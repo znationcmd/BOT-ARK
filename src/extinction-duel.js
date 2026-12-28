@@ -1180,3 +1180,12 @@ async function handleLocked(i){
  else{await deny('Action indisponible.');return true}
  g.messageId=i.message.id;await set('game:'+id,g);await i.update(view(g));return true}
 
+
+ return false;
+ }catch(e){console.error('Extinction Duel:',e);throw e}
+}
+async function panels(client){
+ const entries=[['1587202726117376193','⚔️ EXTINCTION DUEL','Compose ton équipe et défie un joueur.',[button('panel:collection','Ma collection'),button('panel:challenge','Lancer un duel',1)]],['1587203226338594960','🤝 ÉCHANGES','Consulte tes cartes et utilise /extinction-echange.',[button('panel:collection','Voir mes cartes')]],['1587203508988547132','🎁 BOOSTERS','Trois cartes gratuites toutes les 12 heures.',[button('panel:booster','Ouvrir mon booster gratuit',3)]]];
+ for(const [id,title,description,buttons] of entries){try{const ch=await client.channels.fetch(id);if(!ch?.isTextBased())continue;const payload={embeds:[{title,description,color:0x7928ca}],components:[{type:1,components:buttons}]};const old=await get('panel:'+id);const m=old?await ch.messages.fetch(old).catch(()=>null):null;if(m)await m.edit(payload);else{const sent=await ch.send(payload);await set('panel:'+id,sent.id)}}catch(e){console.error('Extinction Duel panel',id,e.message)}}
+}
+module.exports={commands,handle,panels,CREATURES};
