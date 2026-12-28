@@ -957,6 +957,28 @@ const CREATURES=[
 ["Drathorak","Dragontopia",165,32,"🐉"],
 ["Minotaurus","Créatures mythologiques (mod)",130,27,"🦖"],
 ["Cyclops","Créatures mythologiques (mod)",130,27,"🦖"]
+,
+["Broodmother Lysrix (Gamma)","ARK - Boss",140,26,"👑"],
+["Broodmother Lysrix (Beta)","ARK - Boss",155,29,"👑"],
+["Broodmother Lysrix (Alpha)","ARK - Boss",170,32,"👑"],
+["Megapithecus (Gamma)","ARK - Boss",140,26,"👑"],
+["Megapithecus (Beta)","ARK - Boss",155,29,"👑"],
+["Megapithecus (Alpha)","ARK - Boss",170,32,"👑"],
+["Dragon (Gamma)","ARK - Boss",140,26,"👑"],
+["Dragon (Beta)","ARK - Boss",155,29,"👑"],
+["Dragon (Alpha)","ARK - Boss",170,32,"👑"],
+["Overseer (Gamma)","ARK - Boss",140,26,"👑"],
+["Overseer (Beta)","ARK - Boss",155,29,"👑"],
+["Overseer (Alpha)","ARK - Boss",170,32,"👑"],
+["Manticore (Gamma)","ARK - Boss",140,26,"👑"],
+["Manticore (Beta)","ARK - Boss",155,29,"👑"],
+["Manticore (Alpha)","ARK - Boss",170,32,"👑"],
+["Rockwell (Gamma)","ARK - Boss",140,26,"👑"],
+["Rockwell (Beta)","ARK - Boss",155,29,"👑"],
+["Rockwell (Alpha)","ARK - Boss",170,32,"👑"],
+["King Titan (Gamma)","ARK - Boss",140,26,"👑"],
+["King Titan (Beta)","ARK - Boss",155,29,"👑"],
+["King Titan (Alpha)","ARK - Boss",170,32,"👑"]
 ].map(([name,family,hp,attack,emoji],id)=>({id,name,family,hp,attack,emoji}));
 const commands=()=>[
  new SlashCommandBuilder().setName('extinction-duel').setDescription('Voir tes cartes EXTINCTION DUEL'),
