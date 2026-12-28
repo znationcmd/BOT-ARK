@@ -143,6 +143,20 @@ async function nativeAdd(row,env=process.env,call=request,verify=require('./whit
  if(result==='confirmed'||await verify(row.map,row.eos,env).catch(()=>false))return {state:'approved',note:'Inscription native confirmée.'};
  return {state:'unconfirmed',note:result==='failed'?'Commande refusée par le serveur. Contrôler Nitrado, puis relancer.':'Commande envoyée ou réponse incertaine. Vérifier la liste native avant de confirmer.'};
 }
+async function syncPlatformRequest(db,row,env=process.env){
+ if(row.state!=='awaiting_identity')return row;
+ const player=String(row.player||'').trim();
+ const server=serverFor(row.map,env);
+ if(!server||!/^[a-zA-Z0-9 _.-]{3,80}$/.test(player))return row;
+ // Claim once to prevent duplicate RCON calls from concurrent requests.
+ const claimed=await db.one("UPDATE ark_whitelist_requests SET state='processing',updated_at=now() WHERE id=$1 AND state='awaiting_identity' RETURNING *",[row.id]);
+ if(!claimed)return (await db.one('SELECT * FROM ark_whitelist_requests WHERE id=$1',[row.id]))||row;
+ let result='uncertain';
+ try{result=whitelistResult(await request(server,'AllowPlayerToJoinNoCheck '+player));}
+ catch(e){console.warn('ARK whitelist platform RCON failed',row.id,e.code||e.name);}
+ const note=result==='failed'?'Commande native refusée : identifiant de plateforme non reconnu. Accès non activé.':result==='confirmed'?'Commande native acceptée, mais inscription dans les fichiers Nitrado non vérifiée.':'Commande envoyée ; inscription native non vérifiée. Aucun accès garanti.';
+ return await db.one("UPDATE ark_whitelist_requests SET state='unconfirmed',note=$2,updated_at=now() WHERE id=$1 AND state='processing' RETURNING *",[row.id,note])||claimed;
+}
 async function reply(i,content){return i.reply({content,flags:FLAGS,allowedMentions:{parse:[]}});}
 function scoped(i,channel){return i.guildId===GUILD&&i.channelId===channel&&Boolean(i.member);}
 async function handle(i,db,env=process.env){
@@ -179,7 +193,7 @@ async function handle(i,db,env=process.env){
    if(identity.error){await i.editReply(identity.error);return true;}
    const eos=identity.eos;
    const duplicate=await db.one("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND map=$2 AND user_id=$3 AND lower(player)=lower($4) AND platform=$5 AND state IN ('pending','processing','awaiting_identity','unconfirmed','approved') ORDER BY id DESC LIMIT 1",[GUILD,arg,i.user.id,player,platform]);
-   if(duplicate){let published=true;try{await publishReview(i.client,db,duplicate);}catch(e){published=false;console.warn('ARK whitelist duplicate review publish',duplicate.id,e.code||e.name);}await i.editReply((published?'Demande existante retrouvée et synchronisée avec le salon de validation.':'Demande existante retrouvée, mais publication dans le salon de validation impossible pour le moment.')+'\n'+statusText(duplicate,arg)+'\nPour un autre compte, indique son propre identifiant de plateforme.');return true;}
+   if(duplicate){const current=await syncPlatformRequest(db,duplicate,env);let published=true;try{await publishReview(i.client,db,current);}catch(e){published=false;console.warn('ARK whitelist duplicate review publish',current.id,e.code||e.name);}await i.editReply((published?'Demande existante retrouvée et synchronisée avec le salon de validation.':'Demande existante retrouvée, mais publication dans le salon de validation impossible pour le moment.')+'\n'+statusText(current,arg)+'\nLa validation Discord ne garantit pas encore l’inscription Nitrado.');return true;}
    let row;
    try{row=await db.one('INSERT INTO ark_whitelist_requests(guild_id,map,user_id,eos,player,platform,link_verified) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[GUILD,arg,i.user.id,eos,player,platform,identity.verified]);}catch(e){if(e.code!=='23505')throw e;row=await db.one("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND map=$2 AND user_id=$3 AND platform=$4 AND lower(player)=lower($5) ORDER BY id DESC LIMIT 1",[GUILD,arg,i.user.id,platform,player]);if(row)await publishReview(i.client,db,row).catch(e=>console.warn('ARK whitelist conflict review publish',e.code||e.name));await i.editReply('Une demande existante a été retrouvée.\n'+statusText(row,arg));return true;}
    let published=true;try{await publishReview(i.client,db,row);}catch(e){published=false;console.warn('ARK whitelist review pending',e.code||e.name);}
@@ -305,7 +319,7 @@ async function ensure(client,db,env=process.env){
   for(const row of stuck)await publishReview(client,db,row).catch(()=>{});
   // Refresh previously published review messages after deployment, including disabled buttons.
   const reviews=await db.all("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND state IN ('pending','awaiting_identity','unconfirmed') ORDER BY id DESC LIMIT 500",[GUILD]);
-  for(const row of reviews)await publishReview(client,db,row).catch(e=>console.warn('ARK whitelist review refresh',row.id,e.code||e.name));
+  for(const row of reviews){const current=row.state==='awaiting_identity'?await syncPlatformRequest(db,row,env).catch(e=>{console.warn('ARK whitelist sync error',row.id,e.code||e.name);return row;}):row;await publishReview(client,db,current).catch(e=>console.warn('ARK whitelist review refresh',row.id,e.code||e.name));}
   return true;
  }finally{busy=false;}
 }
