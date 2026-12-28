@@ -554,6 +554,14 @@ const CREATURES=[
 ["Uber Dragon","Anunnaki Genesis Ascended",140,28,"🦖"],
 ["Uber Megapithecus","Anunnaki Genesis Ascended",140,28,"🦖"],
 ["Uber Araneo Broodmother","Anunnaki Genesis Ascended",140,28,"🦖"]
+,
+["Mother (Brontosaurus)","Omega",140,28,"✨"],
+["Dismay (Raptor)","Omega",110,29,"✨"],
+["Reptar (Rex)","Omega",150,30,"✨"],
+["Alduin (Dragon)","Omega",160,32,"🐉"],
+["Kong (Megapithecus)","Omega",155,31,"👑"],
+["Frozen Stegosaurus","Shiny! Dinos Ascended",120,26,"💎"],
+["Burning Triceratops","Shiny! Dinos Ascended",120,26,"💎"]
 ].map(([name,family,hp,attack,emoji],id)=>({id,name,family,hp,attack,emoji}));
 const commands=()=>[
  new SlashCommandBuilder().setName('extinction-duel').setDescription('Voir tes cartes EXTINCTION DUEL'),
