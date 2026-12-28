@@ -485,6 +485,22 @@ const CREATURES=[
 ["Ascended Little Dodo","ARK Descended",145,29,"👑"],
 ["Descended Little Dodo","ARK Descended",145,29,"👑"],
 ["Divine Crab","ARK Descended",145,29,"👑"]
+,
+["Horvath, The Primordial Dragon","Extinction Core Ascended",150,30,"👑"],
+["Primordial Silitha","Extinction Core Ascended",150,30,"👑"],
+["Primordial Bokito","Extinction Core Ascended",150,30,"👑"],
+["Ultimate Horvath","Extinction Core Ascended",150,30,"👑"],
+["Ultimate Silitha","Extinction Core Ascended",150,30,"👑"],
+["Ultimate Bokito","Extinction Core Ascended",150,30,"👑"],
+["Beast Of Darkness","Extinction Core Ascended",150,30,"👑"],
+["Supreme Reaper","Extinction Core Ascended",150,30,"👑"],
+["Supreme Rex","Extinction Core Ascended",150,30,"👑"],
+["Supreme Trike","Extinction Core Ascended",150,30,"👑"],
+["Supreme Deinotherium","Extinction Core Ascended",150,30,"👑"],
+["Stellar Giganotosaurus","Extinction Core Ascended",150,30,"👑"],
+["Stellar Fasolasuchus","Extinction Core Ascended",150,30,"👑"],
+["Stellar Spinosaurus","Extinction Core Ascended",150,30,"👑"],
+["Stellar Thylacoleo","Extinction Core Ascended",150,30,"👑"]
 ].map(([name,family,hp,attack,emoji],id)=>({id,name,family,hp,attack,emoji}));
 const commands=()=>[
  new SlashCommandBuilder().setName('extinction-duel').setDescription('Voir tes cartes EXTINCTION DUEL'),
