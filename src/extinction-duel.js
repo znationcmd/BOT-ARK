@@ -1161,9 +1161,9 @@ async function handleLocked(i){
  if(!command&&!press)return false;
  const channels={'extinction-duel':'1587202726117376193','extinction-defier':'1587202726117376193','extinction-echange':'1587203226338594960','extinction-booster':'1587203508988547132'};
  const expected=command?channels[i.commandName]:i.customId.startsWith('extduel:trade:')?'1587203226338594960':'1587202726117376193';
- if(expected&&i.channelId!==expected){await i.reply({content:'Utilise le salon <#'+expected+'> pour cette action.',flags:MessageFlags.Ephemeral});return true}
+ if(expected&&i.channelId!==expected&&!(i.isButton()&&i.customId.startsWith('extduel:trade:')&&!i.guildId)){await i.reply({content:'Utilise le salon <#'+expected+'> pour cette action.',flags:MessageFlags.Ephemeral});return true}
 
- if(!i.guildId){await i.reply({content:'Jeu disponible uniquement sur le serveur Discord.',flags:MessageFlags.Ephemeral});return true}
+ if(!i.guildId&&!(i.isButton()&&i.customId.startsWith('extduel:trade:'))){await i.reply({content:'Jeu disponible uniquement sur le serveur Discord.',flags:MessageFlags.Ephemeral});return true}
  try{
 
  if(command&&i.commandName==='extinction-echange'){
@@ -1177,7 +1177,7 @@ async function handleLocked(i){
  }
  if(press&&i.customId.startsWith('extduel:trade:')){
   const [, ,id,action]=i.customId.split(':'),t=await get('trade:'+id);
-  if(!t||t.guild!==i.guildId||t.status!=='pending'||Date.now()>t.expires){await i.reply({content:'Offre expirée ou déjà traitée.',flags:MessageFlags.Ephemeral});return true}
+  if(!t||(i.guildId&&t.guild!==i.guildId)||t.status!=='pending'||Date.now()>t.expires){await i.reply({content:'Offre expirée ou déjà traitée.',flags:MessageFlags.Ephemeral});return true}
   if((action==='accept'&&i.user.id!==t.to)||(action==='reject'&&![t.from,t.to].includes(i.user.id))||!['accept','reject'].includes(action)){await i.reply({content:'Tu ne peux pas valider cette offre.',flags:MessageFlags.Ephemeral});return true}
   if(action==='reject'){t.status='cancelled';await set('trade:'+id,t);await i.update({content:'❌ Échange refusé ou annulé.',components:[],embeds:[]});return true}
   const a=await profile(t.from),b=await profile(t.to);
