@@ -1,0 +1,10 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {createAdminDeduper,logTimestamp}=require('./admin-log-dedup');
+const keys=new Set();
+const db={query:async()=>{},one:async(sql,[key])=>{if(keys.has(key))return undefined;keys.add(key);return {event_key:key};}};
+test('timestamp formats retain distinct event times',()=>{assert.equal(logTimestamp('[2026.12.28-15.51.23:120][1] AdminCmd: abc'),'2026-12-28T15:51:23.120');assert.equal(logTimestamp('2026-12-28 15:51:23.120 AdminCmd: abc'),'2026-12-28T15:51:23.120');});
+test('same command from active and dated logs is delivered once, also after a fresh poll',async()=>{const line='[2026.12.28-15.51.23:120][1] AdminCmd: GiveCreativeMode';let a=createAdminDeduper(db,'astraeos');assert.equal(await a.claim('ShooterGame.log',line,'command','GiveCreativeMode'),true);assert.equal(await a.claim('dated.log',line,'command','GiveCreativeMode'),false);a=createAdminDeduper(db,'astraeos');assert.equal(await a.claim('dated.log',line,'command','GiveCreativeMode'),false);assert.equal(await createAdminDeduper(db,'ragnarok').claim('dated.log',line,'command','GiveCreativeMode'),true);});
+test('repeating a real command at a different source time or same file remains allowed',async()=>{const a=createAdminDeduper(db,'repeat');const l='[2026.12.28-15.51.23:120] AdminCmd: abc';assert.equal(await a.claim('active',l,'command','abc'),true);assert.equal(await a.claim('active',l,'command','abc'),true);assert.equal(await a.claim('archive',l,'command','abc'),false);assert.equal(await a.claim('archive',l,'command','abc'),false);assert.equal(await a.claim('archive','[2026.12.28-15.51.23:121] AdminCmd: abc','command','abc'),true);});
+test('undated duplicate from two files is filtered without blocking later polls',async()=>{const a=createAdminDeduper(db,'undated');assert.equal(await a.claim('active','AdminCmd: abc','command','abc'),true);assert.equal(await a.claim('archive','AdminCmd: abc','command','abc'),false);assert.equal(await createAdminDeduper(db,'undated').claim('active','AdminCmd: abc','command','abc'),true);});
