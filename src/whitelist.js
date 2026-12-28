@@ -141,7 +141,7 @@ async function nativeAdd(row,env=process.env,call=request,verify=require('./whit
  if(!server)return {state:'unconfirmed',note:'RCON non configuré pour cette carte.'};
  let result='uncertain';
  try{result=whitelistResult(await call(server,'AllowPlayerToJoinNoCheck '+row.eos.toLowerCase()));}catch{}
- if(result==='confirmed'||await verify(row.map,row.eos,env).catch(()=>false))return {state:'approved',note:'Inscription native confirmée.'};
+ if(await verify(row.map,row.eos,env).catch(()=>false))return {state:'approved',note:'Identifiant vérifié dans la liste native Nitrado.'};
  return {state:'unconfirmed',note:result==='failed'?'Commande refusée par le serveur. Contrôler Nitrado, puis relancer.':'Commande envoyée ou réponse incertaine. Vérifier la liste native avant de confirmer.'};
 }
 async function syncPlatformRequest(db,row,env=process.env){
@@ -155,7 +155,7 @@ async function syncPlatformRequest(db,row,env=process.env){
  let result='uncertain';
  try{result=whitelistResult(await request(server,'AllowPlayerToJoinNoCheck '+player));}
  catch(e){console.warn('ARK whitelist platform RCON failed',row.id,e.code||e.name);}
- const note=result==='failed'?'Commande native refusée : identifiant de plateforme non reconnu. Accès non activé.':result==='confirmed'?'Commande native acceptée, mais inscription dans les fichiers Nitrado non vérifiée.':'Commande envoyée ; inscription native non vérifiée. Aucun accès garanti.';
+ const note=result==='failed'?'Commande native refusée : identifiant de plateforme non reconnu. Accès non activé.':result==='confirmed'?'Réponse RCON positive, mais aucune preuve de présence dans la liste native. Activation non confirmée.':'Réponse RCON incertaine ; inscription native non vérifiée. Aucun accès garanti.';
  return await db.one("UPDATE ark_whitelist_requests SET state='unconfirmed',note=$2,updated_at=now() WHERE id=$1 AND state='processing' RETURNING *",[row.id,note])||claimed;
 }
 async function reply(i,content){return i.reply({content,flags:FLAGS,allowedMentions:{parse:[]}});}
