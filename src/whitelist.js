@@ -145,18 +145,21 @@ async function nativeAdd(row,env=process.env,call=request,verify=require('./whit
  return {state:'unconfirmed',note:result==='failed'?'Commande refusée par le serveur. Contrôler Nitrado, puis relancer.':'Commande envoyée ou réponse incertaine. Vérifier la liste native avant de confirmer.'};
 }
 async function syncPlatformRequest(db,row,env=process.env){
- if(row.state!=='awaiting_identity')return row;
- const player=String(row.player||'').trim();
- const server=serverFor(row.map,env);
- if(!server||!/^[a-zA-Z0-9 _.-]{3,80}$/.test(player))return row;
- // Claim once to prevent duplicate RCON calls from concurrent requests.
- const claimed=await db.one("UPDATE ark_whitelist_requests SET state='processing',updated_at=now() WHERE id=$1 AND state='awaiting_identity' RETURNING *",[row.id]);
+ if(!['awaiting_identity','unconfirmed'].includes(row.state))return row;
+ // ASA's native admission list is keyed by game ID, not a Discord nickname.
+ // Never send an unverified Xbox/PSN/Steam display name to RCON.
+ let eos=validEOS(row.eos)?row.eos:'';
+ if(!eos){
+  const found=await resolveIdentity(db,row.user_id,row.map,row.player,row.platform,env).catch(()=>null);
+  if(found&&validEOS(found.eos))eos=found.eos;
+ }
+ if(!eos)return row;
+ const claimed=await db.one("UPDATE ark_whitelist_requests SET state='processing',eos=$2,updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[row.id,eos]);
  if(!claimed)return (await db.one('SELECT * FROM ark_whitelist_requests WHERE id=$1',[row.id]))||row;
- let result='uncertain';
- try{result=whitelistResult(await request(server,'AllowPlayerToJoinNoCheck '+player));}
- catch(e){console.warn('ARK whitelist platform RCON failed',row.id,e.code||e.name);}
- const note=result==='failed'?'Commande native refusée : identifiant de plateforme non reconnu. Accès non activé.':result==='confirmed'?'Réponse RCON positive, mais aucune preuve de présence dans la liste native. Activation non confirmée.':'Réponse RCON incertaine ; inscription native non vérifiée. Aucun accès garanti.';
- return await db.one("UPDATE ark_whitelist_requests SET state='unconfirmed',note=$2,updated_at=now() WHERE id=$1 AND state='processing' RETURNING *",[row.id,note])||claimed;
+ let result;
+ try{result=await nativeAdd(claimed,env);}
+ catch(e){console.warn('ARK whitelist native sync failed',row.id,e.code||e.name);result={state:'unconfirmed',note:'Échec technique de synchronisation native. Nouvelle vérification nécessaire.'};}
+ return await db.one("UPDATE ark_whitelist_requests SET state=$2,note=$3,updated_at=now() WHERE id=$1 AND state='processing' RETURNING *",[row.id,result.state,result.note])||claimed;
 }
 async function reply(i,content){return i.reply({content,flags:FLAGS,allowedMentions:{parse:[]}});}
 function scoped(i,channel){return i.guildId===GUILD&&i.channelId===channel&&Boolean(i.member);}
@@ -320,7 +323,7 @@ async function ensure(client,db,env=process.env){
   for(const row of stuck)await publishReview(client,db,row).catch(()=>{});
   // Refresh previously published review messages after deployment, including disabled buttons.
   const reviews=await db.all("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND state IN ('pending','awaiting_identity','unconfirmed') ORDER BY id DESC LIMIT 500",[GUILD]);
-  for(const row of reviews){const current=row.state==='awaiting_identity'?await syncPlatformRequest(db,row,env).catch(e=>{console.warn('ARK whitelist sync error',row.id,e.code||e.name);return row;}):row;await publishReview(client,db,current).catch(e=>console.warn('ARK whitelist review refresh',row.id,e.code||e.name));}
+  for(const row of reviews){const current=['awaiting_identity','unconfirmed'].includes(row.state)?await syncPlatformRequest(db,row,env).catch(e=>{console.warn('ARK whitelist sync error',row.id,e.code||e.name);return row;}):row;await publishReview(client,db,current).catch(e=>console.warn('ARK whitelist review refresh',row.id,e.code||e.name));}
   return true;
  }finally{busy=false;}
 }
