@@ -153,7 +153,10 @@ async function syncPlatformRequest(db,row,env=process.env){
   const found=await resolveIdentity(db,row.user_id,row.map,row.player,row.platform,env).catch(()=>null);
   if(found&&validEOS(found.eos))eos=found.eos;
  }
- if(!eos)return row;
+ if(!eos){
+  const note='EOS introuvable pour « '+String(row.player).slice(0,60)+' » sur '+row.map+'. Le nom GT/PSN/Steam peut différer du nom affiché par ListPlayers. Vérifier la correspondance avec le joueur connecté ; aucune inscription native effectuée.';
+  return await db.one("UPDATE ark_whitelist_requests SET note=$2,updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[row.id,note])||row;
+ }
  const claimed=await db.one("UPDATE ark_whitelist_requests SET state='processing',eos=$2,updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[row.id,eos]);
  if(!claimed)return (await db.one('SELECT * FROM ark_whitelist_requests WHERE id=$1',[row.id]))||row;
  let result;
@@ -214,7 +217,7 @@ async function handle(i,db,env=process.env){
    const current=await syncPlatformRequest(db,row,env);
    await publishReview(i.client,db,current);
    if(current.state==='approved')await notify(i.client,current);
-   await i.editReply(current.state==='approved'?'Identifiant retrouvé et inscription native Nitrado confirmée.':'EOS non récupéré ou inscription Nitrado non confirmée. Le joueur doit d’abord rejoindre cette carte avec le mot de passe, puis réessayer « Récupérer EOS ». La demande est conservée.');
+   await i.editReply(current.state==='approved'?'Identifiant retrouvé et inscription native Nitrado confirmée.':validEOS(current.eos)?'EOS retrouvé : '+current.eos+'. Inscription native Nitrado non confirmée. '+(current.note||''):'EOS introuvable pour le nom enregistré sur '+current.map+'. Tu peux déjà être connecté : le nom affiché par ARK peut différer du GT/PSN/Steam. '+(current.note||''));
    return true;
   }
   if(['identity','lookup','setid'].includes(action)){
