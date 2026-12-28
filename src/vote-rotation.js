@@ -1,5 +1,5 @@
 'use strict';
-const CHANNEL='1413832114763202632';
+const CHANNEL='1587179845069181124';
 const URL='https://top-serveurs.net/arksa/vote/ark-extinction-pve-cross-play';
 const KEY='ark_vote_rotation:'+CHANNEL;
 const PERIOD=2*60*60*1000;
