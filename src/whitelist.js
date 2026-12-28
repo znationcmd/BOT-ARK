@@ -179,9 +179,9 @@ async function handle(i,db,env=process.env){
    if(identity.error){await i.editReply(identity.error);return true;}
    const eos=identity.eos;
    const duplicate=await db.one("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND map=$2 AND user_id=$3 AND lower(player)=lower($4) AND platform=$5 AND state IN ('pending','processing','awaiting_identity','unconfirmed','approved') ORDER BY id DESC LIMIT 1",[GUILD,arg,i.user.id,player,platform]);
-   if(duplicate){await i.editReply('Une demande existe déjà pour **cet identifiant sur cette carte et cette plateforme** (cela ne prouve pas l’accès au serveur).\n'+statusText(duplicate,arg)+'\nPour utiliser un autre compte, indique son propre PSN, gamertag ou nom Steam.');return true;}
+   if(duplicate){let published=true;try{await publishReview(i.client,db,duplicate);}catch(e){published=false;console.warn('ARK whitelist duplicate review publish',duplicate.id,e.code||e.name);}await i.editReply((published?'Demande existante retrouvée et synchronisée avec le salon de validation.':'Demande existante retrouvée, mais publication dans le salon de validation impossible pour le moment.')+'\n'+statusText(duplicate,arg)+'\nPour un autre compte, indique son propre identifiant de plateforme.');return true;}
    let row;
-   try{row=await db.one('INSERT INTO ark_whitelist_requests(guild_id,map,user_id,eos,player,platform,link_verified) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[GUILD,arg,i.user.id,eos,player,platform,identity.verified]);}catch(e){if(e.code!=='23505')throw e;row=await latest(db,i.user.id,arg);await i.editReply('Une inscription existe déjà dans la base. Cela ne garantit pas l’accès en jeu.\n'+statusText(row,arg));return true;}
+   try{row=await db.one('INSERT INTO ark_whitelist_requests(guild_id,map,user_id,eos,player,platform,link_verified) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[GUILD,arg,i.user.id,eos,player,platform,identity.verified]);}catch(e){if(e.code!=='23505')throw e;row=await db.one("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND map=$2 AND user_id=$3 AND platform=$4 AND lower(player)=lower($5) ORDER BY id DESC LIMIT 1",[GUILD,arg,i.user.id,platform,player]);if(row)await publishReview(i.client,db,row).catch(e=>console.warn('ARK whitelist conflict review publish',e.code||e.name));await i.editReply('Une demande existante a été retrouvée.\n'+statusText(row,arg));return true;}
    let published=true;try{await publishReview(i.client,db,row);}catch(e){published=false;console.warn('ARK whitelist review pending',e.code||e.name);}
    await i.editReply({content:published?'✅ **'+MAPS[arg].label+'** — demande envoyée au staff.\n'+statusText(row,arg):'**'+MAPS[arg].label+'** — demande enregistrée. Envoi au staff en attente.',components:[{type:1,components:[button('status:'+arg,'Voir mon statut',2,'📋')]}]});
    return true;
@@ -304,7 +304,7 @@ async function ensure(client,db,env=process.env){
   const stuck=await db.all("UPDATE ark_whitelist_requests SET state='unconfirmed',note='Traitement interrompu — vérifier la liste native.',updated_at=now() WHERE guild_id=$1 AND state='processing' AND updated_at<now()-interval '10 minutes' RETURNING *",[GUILD]);
   for(const row of stuck)await publishReview(client,db,row).catch(()=>{});
   // Refresh previously published review messages after deployment, including disabled buttons.
-  const reviews=await db.all("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND state IN ('pending','awaiting_identity','unconfirmed') ORDER BY id DESC LIMIT 100",[GUILD]);
+  const reviews=await db.all("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND state IN ('pending','awaiting_identity','unconfirmed') ORDER BY id DESC LIMIT 500",[GUILD]);
   for(const row of reviews)await publishReview(client,db,row).catch(e=>console.warn('ARK whitelist review refresh',row.id,e.code||e.name));
   return true;
  }finally{busy=false;}
