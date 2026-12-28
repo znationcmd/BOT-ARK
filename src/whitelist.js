@@ -157,6 +157,10 @@ async function syncPlatformRequest(db,row,env=process.env){
  if(!eos){
   const found=await resolveIdentity(db,row.user_id,row.map,row.character_name||row.player,row.platform,env).catch(()=>null);
   if(found&&validEOS(found.eos))eos=found.eos;
+  if(!eos&&row.character_name&&row.character_name.trim().toLowerCase()!==row.player.trim().toLowerCase()){
+   const platformMatch=await resolveIdentity(db,row.user_id,row.map,row.player,row.platform,env).catch(()=>null);
+   if(platformMatch&&validEOS(platformMatch.eos))eos=platformMatch.eos;
+  }
  }
  if(!eos){
   const lookupName=String(row.character_name||row.player).slice(0,60);
@@ -226,7 +230,7 @@ async function handle(i,db,env=process.env){
   await reviewChannel(i.client);
   if(!['identity','character','savecharacter'].includes(action))await i.deferReply({flags:FLAGS});
   let row=await db.one('SELECT * FROM ark_whitelist_requests WHERE id=$1 AND guild_id=$2',[arg,GUILD]);
-  if(!row||!validMap(row.map)||(!['setid','savecharacter'].includes(action)&&(row.review_message!==i.message?.id||i.message?.author?.id!==i.client.user.id))){if(action==='identity')await reply(i,'Demande introuvable.');else await i.editReply('Demande introuvable.');return true;}
+  if(!row||!validMap(row.map)||(!['setid','savecharacter','confirmcandidate'].includes(action)&&(row.review_message!==i.message?.id||i.message?.author?.id!==i.client.user.id))){if(action==='identity')await reply(i,'Demande introuvable.');else await i.editReply('Demande introuvable.');return true;}
   if(action==='character'){
    if(!['awaiting_identity','unconfirmed'].includes(row.state)){await reply(i,'Demande déjà traitée.');return true;}
    await i.showModal(characterModal(row));return true;
