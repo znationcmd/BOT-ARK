@@ -86,9 +86,9 @@ function onlineEOS(list,player){
 }
 async function resolveIdentity(db,user,map,player,platform,env=process.env,call=request,logLookup=require('./whitelist-native').lookupLoggedEOS){
  const linked=await getLinked(db,user);
- if(linked?.verified&&validEOS(linked.game_id)){
-  if(normalizePlatform(linked.platform)!==platform)return {error:'Cette plateforme ne correspond pas à ton compte ARK lié. Contacte le staff.'};
-  return {eos:linked.game_id.toLowerCase(),verified:true};
+ if(linked?.verified&&validEOS(linked.game_id)&&normalizePlatform(linked.platform)===platform){
+  const known=await db.one("SELECT id FROM ark_whitelist_requests WHERE guild_id=$1 AND user_id=$2 AND lower(player)=lower($3) AND platform=$4 AND lower(eos)=$5 LIMIT 1",[GUILD,user,player,platform,linked.game_id.toLowerCase()]);
+  if(known)return {eos:linked.game_id.toLowerCase(),verified:true};
  }
  let eos='';
  const server=serverFor(map,env);
