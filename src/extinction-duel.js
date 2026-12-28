@@ -14,7 +14,7 @@ const commands=()=>[
  new SlashCommandBuilder().setName('extinction-booster').setDescription('Ouvrir un booster gratuit toutes les 12 heures'),
  new SlashCommandBuilder().setName('extinction-defier').setDescription('Défier un joueur dans EXTINCTION DUEL').addUserOption(o=>o.setName('joueur').setDescription('Ton adversaire').setRequired(true))
 ,new SlashCommandBuilder().setName('extinction-echange').setDescription('Proposer un échange de cartes à un joueur').addUserOption(o=>o.setName('joueur').setDescription('Partenaire').setRequired(true)).addIntegerOption(o=>o.setName('donner').setDescription('Numéro de ta carte').setRequired(true).addChoices(...CREATURES.map(c=>({name:c.name,value:c.id})))).addIntegerOption(o=>o.setName('recevoir').setDescription('Carte demandée').setRequired(true).addChoices(...CREATURES.map(c=>({name:c.name,value:c.id}))))
-].map(c=>c.setDMPermission(false).toJSON());
+].map(c=>c.setDMPermission(false));
 async function get(k){const r=await db.one('SELECT value FROM ark_system WHERE key=$1',[KEY+k]);try{return JSON.parse(r?.value||'null')}catch{return null}}
 async function set(k,v){await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[KEY+k,JSON.stringify(v)])}
 const starter=()=>({cards:[0,2,5],lastBooster:0,wins:0,losses:0});
@@ -31,6 +31,10 @@ async function handle(i){
 async function handleLocked(i){
  const command=i.isChatInputCommand()&&['extinction-duel','extinction-booster','extinction-defier','extinction-echange'].includes(i.commandName),press=i.isButton()&&i.customId.startsWith('extduel:');
  if(!command&&!press)return false;
+ const channels={'extinction-duel':'1587202726117376193','extinction-defier':'1587202726117376193','extinction-echange':'1587203226338594960','extinction-booster':'1587203508988547132'};
+ const expected=command?channels[i.commandName]:i.customId.startsWith('extduel:trade:')?'1587203226338594960':'1587202726117376193';
+ if(expected&&i.channelId!==expected){await i.reply({content:'Utilise le salon <#'+expected+'> pour cette action.',flags:MessageFlags.Ephemeral});return true}
+
  if(!i.guildId){await i.reply({content:'Jeu disponible uniquement sur le serveur Discord.',flags:MessageFlags.Ephemeral});return true}
  try{
 
