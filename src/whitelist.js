@@ -159,7 +159,8 @@ async function syncPlatformRequest(db,row,env=process.env){
   if(found&&validEOS(found.eos))eos=found.eos;
  }
  if(!eos){
-  const note='EOS introuvable pour « '+String(row.player).slice(0,60)+' » sur '+row.map+'. Le nom GT/PSN/Steam peut différer du nom affiché par ListPlayers. Vérifier la correspondance avec le joueur connecté ; aucune inscription native effectuée.';
+  const lookupName=String(row.character_name||row.player).slice(0,60);
+  const note='EOS introuvable pour le personnage ARK « '+lookupName+' » sur '+row.map+'. Le bot ne retrouve pas une correspondance unique dans ListPlayers ou les journaux Nitrado. Vérifier que ce serveur renvoie bien le joueur connecté ; aucune inscription native effectuée.';
   return await db.one("UPDATE ark_whitelist_requests SET note=$2,updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[row.id,note])||row;
  }
  const claimed=await db.one("UPDATE ark_whitelist_requests SET state='processing',eos=$2,updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[row.id,eos]);
@@ -235,7 +236,7 @@ async function handle(i,db,env=process.env){
    const current=await syncPlatformRequest(db,row,env);
    await publishReview(i.client,db,current);
    if(current.state==='approved')await notify(i.client,current);
-   await i.editReply(current.state==='approved'?'Identifiant retrouvé et inscription native Nitrado confirmée.':validEOS(current.eos)?'EOS retrouvé : '+current.eos+'. Inscription native Nitrado non confirmée. '+(current.note||''):'EOS introuvable pour le nom enregistré sur '+current.map+'. Tu peux déjà être connecté : le nom affiché par ARK peut différer du GT/PSN/Steam. '+(current.note||''));
+   await i.editReply(current.state==='approved'?'Identifiant retrouvé et inscription native Nitrado confirmée.':validEOS(current.eos)?'EOS retrouvé : '+current.eos+'. Inscription native Nitrado non confirmée. '+(current.note||''):'EOS non retrouvé sur '+current.map+'. '+(current.note||''));
    return true;
   }
   if(['identity','lookup','setid'].includes(action)){
