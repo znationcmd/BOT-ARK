@@ -7,7 +7,7 @@ const CREATURES=[
  ['Omega Rex','Omega',130,29,'✨'],['Omega Raptor','Omega',92,27,'✨'],['Omega Giga','Omega',150,30,'✨'],['Omega Wyverne','Omega',122,29,'✨'],
  ['Primal Chaos Rex','Primal Chaos',136,29,'🔥'],['Primal Chaos Raptor','Primal Chaos',102,26,'🔥'],['Primal Chaos Giga','Primal Chaos',148,30,'🔥'],['Primal Chaos Wyverne','Primal Chaos',126,28,'🔥'],
  ['Dragontopia Griffon','Dragontopia',111,27,'🪽'],['Runic Wyverne','Dragontopia',131,29,'🐉'],['Shiny Rex','Dragontopia',124,27,'💎'],
- ['Moro Rex','Moro',145,29,'👑'],['Moro Giganotophis','Moro',137,30,'🐍'],['Moro Indomitable','Moro',144,28,'⚔️']
+ ['Moro Rex','Moro',145,29,'👑'],['Moro Gigantophis','Moro',137,30,'🐍'],['Moro Indomitable','Moro',144,28,'⚔️'],['Moro Raptor','Moro',98,27,'🦖'],['Moro Tylosaurus','Moro',132,28,'🌊'],['Moro Nothosaurus','Moro',110,25,'🌊']
 ].map(([name,family,hp,attack,emoji],id)=>({id,name,family,hp,attack,emoji}));
 const commands=()=>[
  new SlashCommandBuilder().setName('extinction-duel').setDescription('Voir tes cartes EXTINCTION DUEL'),
@@ -18,7 +18,7 @@ const commands=()=>[
 async function get(k){const r=await db.one('SELECT value FROM ark_system WHERE key=$1',[KEY+k]);try{return JSON.parse(r?.value||'null')}catch{return null}}
 async function set(k,v){await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[KEY+k,JSON.stringify(v)])}
 const starter=()=>({cards:[0,2,5],lastBooster:0,wins:0,losses:0});
-async function profile(id){let p=await get('user:'+id);if(!p){p=starter();await set('user:'+id,p)}return p}
+async function profile(id){let p=await get('user:'+id);let changed=!p;if(!p)p=starter();if(id==='934837160199200868'){for(const c of CREATURES)if(!p.cards.includes(c.id)){p.cards.push(c.id);changed=true}}if(changed)await set('user:'+id,p);return p}
 const card=id=>CREATURES[id];
 const draw=()=>Math.floor(Math.random()*CREATURES.length);
 const button=(id,label,style=2,disabled=false)=>({type:2,custom_id:'extduel:'+id,label,style,disabled});
