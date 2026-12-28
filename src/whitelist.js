@@ -30,8 +30,9 @@ function reviewPayload(row){
  const m=MAPS[row.map];
  const fields=[{name:'Joueur Discord',value:'<@'+row.user_id+'>',inline:true},{name:'Plateforme',value:sn(row.platform),inline:true},{name:row.platform==='Xbox'?'Gamertag Xbox':row.platform==='PlayStation'?'Identifiant PSN':'Nom Steam',value:sn(row.player)},{name:'EOS ID',value:validEOS(row.eos)?row.eos:'Identification automatique en attente (aucune saisie demandée au joueur)'},{name:'Identité',value:row.link_verified?'Compte déjà lié et vérifié':validEOS(row.eos)?'Identifiant proposé — vérifier l’identité du joueur avant d’accepter':'Recherche automatique via les connexions serveur'},{name:'État',value:statusLabel[row.state]||row.state}];
  if(row.actor)fields.push({name:'Administrateur',value:'<@'+row.actor+'>'});
+ if(row.character_name)fields.push({name:'Personnage ARK',value:sn(row.character_name)});
  if(row.note)fields.push({name:'Information serveur',value:sn(row.note)});
- const actions=row.state==='pending'?[button('approve:'+row.id,'Accepter',3,'✅'),button('refuse:'+row.id,'Refuser',4,'❌')]:row.state==='awaiting_identity'?[button('platformtry:'+row.id,'Récupérer EOS',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:row.state==='unconfirmed'?[button('platformtry:'+row.id,'Récupérer EOS',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:[];
+ const actions=row.state==='pending'?[button('approve:'+row.id,'Accepter',3,'✅'),button('refuse:'+row.id,'Refuser',4,'❌')]:row.state==='awaiting_identity'?[button('character:'+row.id,'Nom personnage ARK',2,'🦖'),button('platformtry:'+row.id,'Récupérer EOS',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:row.state==='unconfirmed'?[button('character:'+row.id,'Nom personnage ARK',2,'🦖'),button('platformtry:'+row.id,'Récupérer EOS',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:[];
  return {embeds:[{color:m.color,title:m.emoji+' WHITELIST — '+m.label,description:'Demande #'+row.id,fields,footer:{text:'CMD EXTINCTION • VALIDATION PRIVÉE'},timestamp:new Date(row.created_at).toISOString()}],components:actions.length?[{type:1,components:actions}]:[],allowedMentions:{parse:[]}};
 }
 function isReviewPrivate(ch,botId){
@@ -65,6 +66,7 @@ function init(db){
  );
  DROP INDEX IF EXISTS ark_whitelist_active_user;
  CREATE INDEX IF NOT EXISTS ark_whitelist_user_lookup ON ark_whitelist_requests(guild_id,map,user_id,id DESC);
+ ALTER TABLE ark_whitelist_requests ADD COLUMN IF NOT EXISTS character_name text;
  DROP INDEX IF EXISTS ark_whitelist_active_eos;
  CREATE UNIQUE INDEX ark_whitelist_active_eos ON ark_whitelist_requests(guild_id,map,lower(eos))
  WHERE eos <> '' AND state IN ('processing','unconfirmed','approved');`).catch(e=>{initialized=null;throw e;});
@@ -76,6 +78,9 @@ async function getLinked(db,user){return db.one('SELECT game_id,platform,verifie
 function modal(map,platform){
  if(!validMap(map)||!platformOptions.some(p=>p.value===platform))throw Error('invalid_platform');
  return {custom_id:PREFIX+'submit:'+map+':'+platform,title:'Whitelist — '+MAPS[map].title,components:[{type:1,components:[{type:4,custom_id:'player',label:platform==='Xbox'?'Gamertag Xbox':platform==='PlayStation'?'Identifiant PSN':'Nom Steam',style:1,required:true,max_length:80}]}]};
+}
+function characterModal(row){
+ return {custom_id:PREFIX+'savecharacter:'+row.id,title:'Nom du personnage ARK',components:[{type:1,components:[{type:4,custom_id:'character',label:'Nom exact du personnage en jeu',style:1,required:true,min_length:1,max_length:80,...(row.character_name?{value:row.character_name}:{})}]}]};
 }
 function staffModal(row){
  return {custom_id:PREFIX+'setid:'+row.id,title:'Vérifier l’identité ARK',components:[{type:1,components:[{type:4,custom_id:'eos',label:'EOS ID vérifié (32 caractères)',style:1,required:true,min_length:32,max_length:32,...(validEOS(row.eos)?{value:row.eos}:{})}]}]};
@@ -150,7 +155,7 @@ async function syncPlatformRequest(db,row,env=process.env){
  // Never send an unverified Xbox/PSN/Steam display name to RCON.
  let eos=validEOS(row.eos)?row.eos:'';
  if(!eos){
-  const found=await resolveIdentity(db,row.user_id,row.map,row.player,row.platform,env).catch(()=>null);
+  const found=await resolveIdentity(db,row.user_id,row.map,row.character_name||row.player,row.platform,env).catch(()=>null);
   if(found&&validEOS(found.eos))eos=found.eos;
  }
  if(!eos){
@@ -169,7 +174,7 @@ function scoped(i,channel){return i.guildId===GUILD&&i.channelId===channel&&Bool
 async function handle(i,db,env=process.env){
  if(!i.customId?.startsWith(PREFIX)||!(i.isButton?.()||i.isModalSubmit?.()||i.isStringSelectMenu?.()))return false;
  const [action,arg,choice]=i.customId.slice(PREFIX.length).split(':');
- if(!['apply','platform','status','submit','approve','refuse','revoke','cancel','check','retry','confirm','lookup','platformtry','identity','setid'].includes(action))return false;
+ if(!['apply','platform','status','submit','approve','refuse','revoke','cancel','check','retry','confirm','lookup','platformtry','character','savecharacter','identity','setid'].includes(action))return false;
  if(String(env.RCON_GUILD_ID||'')!==GUILD){await reply(i,'Whitelist indisponible ici.');return true;}
  try{
   await init(db);
@@ -212,6 +217,19 @@ async function handle(i,db,env=process.env){
   if(action!=='identity')await i.deferReply({flags:FLAGS});
   let row=await db.one('SELECT * FROM ark_whitelist_requests WHERE id=$1 AND guild_id=$2',[arg,GUILD]);
   if(!row||!validMap(row.map)||(action!=='setid'&&(row.review_message!==i.message?.id||i.message?.author?.id!==i.client.user.id))){if(action==='identity')await reply(i,'Demande introuvable.');else await i.editReply('Demande introuvable.');return true;}
+  if(action==='character'){
+   if(!['awaiting_identity','unconfirmed'].includes(row.state)){await i.editReply('Demande déjà traitée.');return true;}
+   await i.showModal(characterModal(row));return true;
+  }
+  if(action==='savecharacter'){
+   if(!i.isModalSubmit?.()||!['awaiting_identity','unconfirmed'].includes(row.state)){await reply(i,'Demande non modifiable.');return true;}
+   const name=String(i.fields.getTextInputValue('character')||'').trim();
+   if(!name||name.length>80){await reply(i,'Nom de personnage invalide.');return true;}
+   row=await db.one("UPDATE ark_whitelist_requests SET character_name=$2,updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[arg,name]);
+   await publishReview(i.client,db,row);
+   await reply(i,'Personnage ARK enregistré : '+name+'. Vérifie que le personnage connecté appartient au bon compte avant de cliquer sur « Récupérer EOS ».');
+   return true;
+  }
   if(action==='platformtry'){
    if(!['awaiting_identity','unconfirmed'].includes(row.state)){await i.editReply('Demande déjà traitée.');return true;}
    const current=await syncPlatformRequest(db,row,env);
