@@ -32,7 +32,7 @@ function reviewPayload(row){
  if(row.actor)fields.push({name:'Administrateur',value:'<@'+row.actor+'>'});
  if(row.character_name)fields.push({name:'Personnage ARK',value:sn(row.character_name)});
  if(row.note)fields.push({name:'Information serveur',value:sn(row.note)});
- const actions=row.state==='pending'?[button('approve:'+row.id,'Accepter',3,'✅'),button('refuse:'+row.id,'Refuser',4,'❌')]:row.state==='awaiting_identity'?[button('character:'+row.id,'Nom personnage ARK',2,'🦖'),button('platformtry:'+row.id,'Récupérer EOS',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:row.state==='unconfirmed'?[button('character:'+row.id,'Nom personnage ARK',2,'🦖'),button('platformtry:'+row.id,'Récupérer EOS',1,'🔎'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:[];
+ const actions=row.state==='pending'?[button('approve:'+row.id,'Accepter',3,'✅'),button('refuse:'+row.id,'Refuser',4,'❌')]:row.state==='awaiting_identity'?[button('character:'+row.id,'Nom personnage ARK',2,'🦖'),button('platformtry:'+row.id,'Récupérer EOS',1,'🔎'),button('candidate:'+row.id,'Vérifier joueur unique',2,'👤'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:row.state==='unconfirmed'?[button('character:'+row.id,'Nom personnage ARK',2,'🦖'),button('platformtry:'+row.id,'Récupérer EOS',1,'🔎'),button('candidate:'+row.id,'Vérifier joueur unique',2,'👤'),button('revoke:'+row.id,'Annuler la demande',4,'↩️')]:[];
  return {embeds:[{color:m.color,title:m.emoji+' WHITELIST — '+m.label,description:'Demande #'+row.id,fields,footer:{text:'CMD EXTINCTION • VALIDATION PRIVÉE'},timestamp:new Date(row.created_at).toISOString()}],components:actions.length?[{type:1,components:actions}]:[],allowedMentions:{parse:[]}};
 }
 function isReviewPrivate(ch,botId){
@@ -184,7 +184,7 @@ function scoped(i,channel){return i.guildId===GUILD&&i.channelId===channel&&Bool
 async function handle(i,db,env=process.env){
  if(!i.customId?.startsWith(PREFIX)||!(i.isButton?.()||i.isModalSubmit?.()||i.isStringSelectMenu?.()))return false;
  const [action,arg,choice]=i.customId.slice(PREFIX.length).split(':');
- if(!['apply','platform','status','submit','approve','refuse','revoke','cancel','check','retry','confirm','lookup','platformtry','character','savecharacter','identity','setid'].includes(action))return false;
+ if(!['apply','platform','status','submit','approve','refuse','revoke','cancel','check','retry','confirm','lookup','platformtry','candidate','confirmcandidate','character','savecharacter','identity','setid'].includes(action))return false;
  if(String(env.RCON_GUILD_ID||'')!==GUILD){await reply(i,'Whitelist indisponible ici.');return true;}
  try{
   await init(db);
@@ -238,6 +238,30 @@ async function handle(i,db,env=process.env){
    row=await db.one("UPDATE ark_whitelist_requests SET character_name=$2,updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[arg,name]);
    await publishReview(i.client,db,row);
    await reply(i,'Personnage ARK enregistré : '+name+'. Vérifie que le personnage connecté appartient au bon compte avant de cliquer sur « Récupérer EOS ».');
+   return true;
+  }
+  if(action==='candidate'||action==='confirmcandidate'){
+   if(!['awaiting_identity','unconfirmed'].includes(row.state)){await i.editReply('Demande déjà traitée.');return true;}
+   const server=serverFor(row.map,env);
+   if(!server){await i.editReply('RCON non configuré pour '+row.map+'.');return true;}
+   let list;
+   try{list=String(await request(server,'ListPlayers'));}
+   catch(e){await i.editReply('Impossible de lire les joueurs connectés sur '+row.map+'.');return true;}
+   const players=list.split(/\r?\n/).map(line=>line.match(/^\s*\d+\.\s+(.+),\s*([a-f0-9]{32})\s*$/i)).filter(Boolean);
+   if(players.length!==1){await i.editReply('Vérification refusée : '+players.length+' joueurs identifiables. Cette méthode nécessite exactement un joueur connecté.');return true;}
+   const candidate=players[0][2].toLowerCase();
+   if(action==='candidate'){
+    await i.editReply({content:'⚠️ Vérification manuelle obligatoire : un joueur est connecté sur '+row.map+' sous le nom « '+players[0][1].trim().slice(0,70)+' ». EOS candidat : '+candidate+'. Confirme son identité Xbox/PSN/Steam avec lui avant de continuer. Ce bouton ne prouve PAS la propriété du compte.',components:[{type:1,components:[button('confirmcandidate:'+row.id,'Confirmer identité vérifiée',4,'⚠️')]}]});
+    return true;
+   }
+   const owner=await db.one("SELECT user_id FROM ark_members WHERE guild_id=$1 AND verified AND lower(game_id)=$2 AND user_id<>$3",[GUILD,candidate,row.user_id]);
+   const other=await db.one("SELECT id FROM ark_whitelist_requests WHERE guild_id=$1 AND lower(eos)=$2 AND user_id<>$3 AND state IN ('processing','unconfirmed','approved') LIMIT 1",[GUILD,candidate,row.user_id]);
+   if(owner||other){await i.editReply('EOS déjà associé à un autre compte : attribution refusée.');return true;}
+   const claimed=await db.one("UPDATE ark_whitelist_requests SET eos=$2,updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[row.id,candidate]);
+   if(!claimed){await i.editReply('Demande modifiée entre-temps.');return true;}
+   const current=await syncPlatformRequest(db,claimed,env);
+   await publishReview(i.client,db,current);
+   await i.editReply(current.state==='approved'?'EOS inscrit et vérifié dans la liste Nitrado.':'EOS associé après confirmation administrateur. Inscription Nitrado non confirmée : '+(current.note||''));
    return true;
   }
   if(action==='platformtry'){
