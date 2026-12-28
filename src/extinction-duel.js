@@ -396,6 +396,24 @@ const CREATURES=[
 ["Z-Aberrant Wilddog Hyaenodon","Z-Dino Variants",115,26,"🦖"],
 ["Z-Aberrant Moth","Z-Dino Variants",115,26,"🦖"],
 ["Z-Dung Beetle","Z-Dino Variants",115,26,"🦖"]
+,
+["Youngling Allosaurus","Primal Nemesis",110,25,"✨"],
+["Youngling Rex","Primal Nemesis",110,25,"✨"],
+["Youngling Volcanic Titan","Primal Nemesis",110,25,"✨"],
+["Blue Pixie Bulbdog","Primal Nemesis",110,25,"✨"],
+["Pixie Bulbdog","Primal Nemesis",110,25,"✨"],
+["Blue Pixie Jerboa","Primal Nemesis",110,25,"✨"],
+["Pixie Jerboa","Primal Nemesis",110,25,"✨"],
+["Blue Pixie Otter","Primal Nemesis",110,25,"✨"],
+["Pixie Otter","Primal Nemesis",110,25,"✨"],
+["Bone Alpha Jerboa","Primal Nemesis",155,32,"👑"],
+["Alpha Jerboa","Primal Nemesis",155,32,"👑"],
+["Apex Cyclops","Primal Nemesis",155,32,"👑"],
+["Bionic God Golem","Primal Nemesis",155,32,"👑"],
+["Celestial Hydra","Primal Nemesis",155,32,"👑"],
+["Demonic Lucifer","Primal Nemesis",155,32,"👑"],
+["Sword Master","Primal Nemesis",155,32,"👑"],
+["Terminator Giga","Primal Nemesis",155,32,"👑"]
 ].map(([name,family,hp,attack,emoji],id)=>({id,name,family,hp,attack,emoji}));
 const commands=()=>[
  new SlashCommandBuilder().setName('extinction-duel').setDescription('Voir tes cartes EXTINCTION DUEL'),
