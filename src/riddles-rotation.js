@@ -31,7 +31,7 @@ const PRIZES=[
  {id:'tranq',quantity:100},{id:'heal',quantity:15},{id:'kibble',quantity:15},
  {id:'scsCryo',quantity:5},{id:'argent',quantity:1},{id:'rex',quantity:1},
  {id:'crossbow',quantity:1},{id:'rifle',quantity:1},{id:'foundation',quantity:20},
- {id:'cake',quantity:10},{id:'coins',quantity:500}
+ {id:'cake',quantity:10}
 ];
 const founder=()=>String(process.env.CMD_FOUNDER_DISCORD_IDS||'').split(/[\s,;]+/).find(Boolean);
 async function reward(winner,prize,id){const key=process.env.CMD_PORTAL_API_KEY||'',admin=founder();if(key.length<32||!admin)throw Error('coffre_api_or_founder_missing');const res=await fetch('https://cmd-ark-shop-backend-production.up.railway.app/api/portal/coffre/create',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({discordId:admin,title:'🧩 Énigme Extinction #'+id,audience:'one',targetDiscordId:winner,rewards:[prize]}),signal:AbortSignal.timeout(20000),redirect:'error'});const data=await res.json().catch(()=>({}));if(!res.ok||!data.ok)throw Error('coffre_reward_failed_'+(data.error||res.status));return data;}
