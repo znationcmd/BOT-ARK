@@ -8,6 +8,7 @@ function payload(){return {embeds:[{title:TITLE,description:'Clique sur le bouto
 function matches(msg,botId){return msg?.author?.id===botId&&msg.embeds?.[0]?.title===TITLE&&msg.components?.some(row=>row.components?.some(c=>c.customId===BUTTON||c.data?.custom_id===BUTTON));}
 async function handle(i,env=process.env){if(!i.isButton?.()||i.customId!==BUTTON)return false;const cfg=configured(env);if(!cfg)return false;
  if(i.guildId!==cfg.guildId||i.channelId!==CHANNEL||!i.member){await i.reply({content:'Ce bouton est réservé au salon prévu sur CMD EXTINCTION ARK.',flags:FLAGS,allowedMentions:{parse:[]}});return true;}
+ if(!i.member.roles?.cache?.has('1413523771922583642')&&!i.member.roles?.includes?.('1413523771922583642')){await i.reply({content:'🔒 Valide d’abord le règlement dans <#1413831016191365140> pour accéder au mot de passe.',flags:FLAGS,allowedMentions:{parse:[]}});return true;}
  await i.reply({content:'🔐 Mot de passe de connexion : **'+cfg.secret+'**',flags:FLAGS,allowedMentions:{parse:[]}});return true;}
 let busy=false,confirmed=false;
 async function ensure(client,db,env=process.env){const cfg=configured(env);if(!cfg||!client?.isReady()||busy)return false;busy=true;try{
