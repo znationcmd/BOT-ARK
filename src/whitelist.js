@@ -18,8 +18,8 @@ const platformOptions=[{label:'PlayStation (PS5)',value:'PlayStation',emoji:{nam
 const selectPlatform=map=>({content:'**'+MAPS[map].label+'** — Choisis ta plateforme :',flags:FLAGS,components:[{type:1,components:[{type:3,custom_id:PREFIX+'platform:'+map,placeholder:'Sélectionne ta plateforme',min_values:1,max_values:1,options:platformOptions}]}],allowedMentions:{parse:[]}});
 const PANEL_DESCRIPTION='Demande ton accès sur cette carte. Sélectionne ta plateforme, puis indique ton pseudo exact en jeu. Le bot recherche ton identité ; un administrateur valide ta demande.\n\n**Crossplay :** PC • PlayStation • Xbox';
 const sn=s=>String(s??'').slice(0,200).replace(/[\r\n]/g,' ');
-const publicText={pending:'Ta demande attend la validation du staff.',processing:'Un administrateur traite ta demande.',awaiting_identity:'Le staff a accepté ta demande. Ton identité de jeu sera associée dès qu’elle sera disponible.',unconfirmed:'Le staff a accepté ta demande. La confirmation de l’ajout sur le serveur est encore en attente.',approved:'Tu es inscrit sur la whitelist de cette carte.',refused:'La demande précédente a été refusée.'};
-const statusLabel={pending:'⏳ À valider',processing:'⏳ Traitement en cours',awaiting_identity:'🪪 Acceptée — identité en attente',unconfirmed:'⚠️ Validation serveur à confirmer',approved:'✅ Whitelist confirmée',refused:'❌ Refusée'};
+const publicText={pending:'Ta demande attend la validation du staff.',processing:'Un administrateur traite ta demande.',awaiting_identity:'Le staff a accepté ta demande. Ton identité de jeu sera associée dès qu’elle sera disponible.',unconfirmed:'Le staff a accepté ta demande. La confirmation de l’ajout sur le serveur est encore en attente.',approved:'Tu es inscrit sur la whitelist de cette carte.',cancelled:'Cette demande a été annulée. Tu peux en créer une autre.',refused:'La demande précédente a été refusée.'};
+const statusLabel={pending:'⏳ À valider',processing:'⏳ Traitement en cours',awaiting_identity:'🪪 Acceptée — identité en attente',unconfirmed:'⚠️ Validation serveur à confirmer',approved:'✅ Whitelist confirmée',cancelled:'↩️ Annulée',refused:'❌ Refusée'};
 const button=(id,label,style,emoji)=>({type:2,custom_id:PREFIX+id,label,style,...(emoji?{emoji:{name:emoji}}:{})});
 function panel(map){
  const m=MAPS[map],name='whitelist-'+m.asset;
@@ -31,7 +31,7 @@ function reviewPayload(row){
  const fields=[{name:'Joueur Discord',value:'<@'+row.user_id+'>',inline:true},{name:'Plateforme',value:sn(row.platform),inline:true},{name:'Pseudo ARK',value:sn(row.player)},{name:'EOS ID',value:validEOS(row.eos)?row.eos:'Non retrouvé — à vérifier par le staff'},{name:'Identité',value:row.link_verified?'Compte déjà lié et vérifié':validEOS(row.eos)?'Identifiant proposé — vérifier l’identité du joueur avant d’accepter':'En attente de vérification'},{name:'État',value:statusLabel[row.state]||row.state}];
  if(row.actor)fields.push({name:'Administrateur',value:'<@'+row.actor+'>'});
  if(row.note)fields.push({name:'Information serveur',value:sn(row.note)});
- const actions=row.state==='pending'?[{...button('approve:'+row.id,'Accepter',3,'✅'),disabled:false},button('refuse:'+row.id,'Refuser',4,'❌'),...(!row.link_verified?[button('lookup:'+row.id,'Rechercher EOS',1,'🔍'),button('identity:'+row.id,'Vérifier identité',2,'🪪')]:[])]:row.state==='awaiting_identity'?[button('lookup:'+row.id,'Rechercher EOS',1,'🔍'),button('identity:'+row.id,'Vérifier identité',2,'🪪')]:row.state==='unconfirmed'?[button('check:'+row.id,'Vérifier sur Nitrado',1,'🔍'),button('retry:'+row.id,'Relancer l’ajout',2,'🔄'),button('confirm:'+row.id,'Confirmer après contrôle',3,'✅')]:[];
+ const actions=row.state==='pending'?[{...button('approve:'+row.id,'Accepter',3,'✅'),disabled:false},button('refuse:'+row.id,'Refuser',4,'❌'),button('revoke:'+row.id,'Annuler',2,'↩️'),...(!row.link_verified?[button('lookup:'+row.id,'Rechercher EOS',1,'🔍'),button('identity:'+row.id,'Vérifier identité',2,'🪪')]:[])]:row.state==='awaiting_identity'?[button('lookup:'+row.id,'Rechercher EOS',1,'🔍'),button('identity:'+row.id,'Vérifier identité',2,'🪪'),button('revoke:'+row.id,'Annuler cette demande',4,'↩️')]:row.state==='unconfirmed'?[button('check:'+row.id,'Vérifier sur Nitrado',1,'🔍'),button('retry:'+row.id,'Relancer l’ajout',2,'🔄'),button('confirm:'+row.id,'Confirmer après contrôle',3,'✅')]:[];
  return {embeds:[{color:m.color,title:m.emoji+' WHITELIST — '+m.label,description:'Demande #'+row.id,fields,footer:{text:'CMD EXTINCTION • VALIDATION PRIVÉE'},timestamp:new Date(row.created_at).toISOString()}],components:actions.length?[{type:1,components:actions}]:[],allowedMentions:{parse:[]}};
 }
 function isReviewPrivate(ch,botId){
@@ -63,8 +63,8 @@ function init(db){
  state text NOT NULL DEFAULT 'pending', actor text, note text, review_message text,
  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
  );
- CREATE UNIQUE INDEX IF NOT EXISTS ark_whitelist_active_user ON ark_whitelist_requests(guild_id,map,user_id)
- WHERE state IN ('pending','processing','awaiting_identity','unconfirmed','approved');
+ DROP INDEX IF EXISTS ark_whitelist_active_user;
+ CREATE INDEX IF NOT EXISTS ark_whitelist_user_lookup ON ark_whitelist_requests(guild_id,map,user_id,id DESC);
  CREATE UNIQUE INDEX IF NOT EXISTS ark_whitelist_active_eos ON ark_whitelist_requests(guild_id,map,eos)
  WHERE state IN ('processing','unconfirmed','approved');`).catch(e=>{initialized=null;throw e;});
  return initialized;
@@ -148,14 +148,19 @@ function scoped(i,channel){return i.guildId===GUILD&&i.channelId===channel&&Bool
 async function handle(i,db,env=process.env){
  if(!i.customId?.startsWith(PREFIX)||!(i.isButton?.()||i.isModalSubmit?.()||i.isStringSelectMenu?.()))return false;
  const [action,arg,choice]=i.customId.slice(PREFIX.length).split(':');
- if(!['apply','platform','status','submit','approve','refuse','check','retry','confirm','lookup','identity','setid'].includes(action))return false;
+ if(!['apply','platform','status','submit','approve','refuse','revoke','cancel','check','retry','confirm','lookup','identity','setid'].includes(action))return false;
  if(String(env.RCON_GUILD_ID||'')!==GUILD){await reply(i,'Whitelist indisponible ici.');return true;}
  try{
   await init(db);
-  if(['apply','platform','status','submit'].includes(action)){
+  if(['apply','platform','status','submit','cancel'].includes(action)){
    if(!scoped(i,CHANNEL)||!validMap(arg)){await reply(i,'Utilise le salon whitelist prévu.');return true;}
    const prior=await latest(db,i.user.id,arg);
-   if(action==='status'||(prior&&prior.state!=='refused')){await i.reply({content:statusText(prior,arg),flags:FLAGS,components:[{type:1,components:[button('status:'+arg,'Actualiser mon statut',2,'🔄')]}],allowedMentions:{parse:[]}});return true;}
+   if(action==='cancel'){
+    const target=await db.one("UPDATE ark_whitelist_requests SET state='cancelled',note='Annulée par le joueur.',updated_at=now() WHERE id=$1 AND guild_id=$2 AND user_id=$3 AND map=$4 AND state IN ('pending','awaiting_identity') RETURNING *",[choice,GUILD,i.user.id,arg]);
+    if(target)await publishReview(i.client,db,target).catch(()=>{});
+    await reply(i,target?'Demande annulée. Tu peux refaire une demande avec le bon compte.':'Impossible d’annuler cette demande : elle est peut-être déjà active sur le serveur. Contacte le staff.');return true;
+   }
+   if(action==='status'){await i.reply({content:statusText(prior,arg),flags:FLAGS,components:prior&&['pending','awaiting_identity'].includes(prior.state)?[{type:1,components:[button('cancel:'+arg+':'+prior.id,'Annuler / corriger ma demande',4,'↩️'),button('apply:'+arg,'Autre compte ARK',2,'➕')]}]:[{type:1,components:[button('apply:'+arg,'Autre compte ARK',2,'➕')]}],allowedMentions:{parse:[]}});return true;}
    if(action==='apply'&&i.isButton()){
     await i.reply(selectPlatform(arg));return true;
    }
@@ -173,6 +178,8 @@ async function handle(i,db,env=process.env){
    const identity=await resolveIdentity(db,i.user.id,arg,player,platform,env);
    if(identity.error){await i.editReply(identity.error);return true;}
    const eos=identity.eos;
+   const duplicate=await db.one("SELECT * FROM ark_whitelist_requests WHERE guild_id=$1 AND map=$2 AND user_id=$3 AND lower(player)=lower($4) AND platform=$5 AND state IN ('pending','processing','awaiting_identity','unconfirmed','approved') ORDER BY id DESC LIMIT 1",[GUILD,arg,i.user.id,player,platform]);
+   if(duplicate){await i.editReply('Une demande existe déjà pour ce compte ARK : '+statusText(duplicate,arg));return true;}
    let row;
    try{row=await db.one('INSERT INTO ark_whitelist_requests(guild_id,map,user_id,eos,player,platform,link_verified) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[GUILD,arg,i.user.id,eos,player,platform,identity.verified]);}catch(e){if(e.code!=='23505')throw e;row=await latest(db,i.user.id,arg);await i.editReply(statusText(row,arg));return true;}
    let published=true;try{await publishReview(i.client,db,row);}catch(e){published=false;console.warn('ARK whitelist review pending',e.code||e.name);}
@@ -211,7 +218,11 @@ async function handle(i,db,env=process.env){
    if(['approved','unconfirmed'].includes(row.state))await notify(i.client,row);
    return true;
   }
-  const desired=action==='approve'||action==='refuse'?'pending':'unconfirmed';
+  const desired=['approve','refuse','revoke'].includes(action)?'pending':'unconfirmed';
+  if(action==='revoke'&&row.state==='awaiting_identity'){
+   row=await db.one("UPDATE ark_whitelist_requests SET state='cancelled',actor=$2,note='Annulée par le staff avant autorisation serveur.',updated_at=now() WHERE id=$1 AND state='awaiting_identity' RETURNING *",[arg,i.user.id]);
+   if(row){await publishReview(i.client,db,row);await notify(i.client,row);await i.editReply('Demande annulée. Le joueur peut recommencer.');}else await i.editReply('Demande déjà modifiée.');return true;
+  }
   if(row.state!==desired){await i.editReply('Cette demande a déjà été traitée : '+(statusLabel[row.state]||row.state));return true;}
   if(action!=='refuse'&&action!=='approve'&&!validEOS(row.eos)){await i.editReply('Identité non retrouvée. Vérifie l’EOS avant la validation.');return true;}
   if(action!=='refuse'&&validEOS(row.eos)){
@@ -219,7 +230,9 @@ async function handle(i,db,env=process.env){
    if(link?.verified&&(String(link.game_id||'').toLowerCase()!==row.eos.toLowerCase()||normalizePlatform(link.platform)!==row.platform)){await i.editReply('L’identité ne correspond plus au compte lié. Contacte le joueur.');return true;}
   }
   // A staff-confirmation requires an actual external check, never auto-promote.
-  if(action==='refuse'){
+  if(action==='revoke'){
+   row=await db.one("UPDATE ark_whitelist_requests SET state='cancelled',actor=$2,note='Annulée par le staff.',updated_at=now() WHERE id=$1 AND state='pending' RETURNING *",[arg,i.user.id]);
+  }else if(action==='refuse'){
    row=await db.one("UPDATE ark_whitelist_requests SET state='refused',actor=$2,updated_at=now() WHERE id=$1 AND state='pending' RETURNING *",[arg,i.user.id]);
   }else if(action==='approve'&&!validEOS(row.eos)){
    row=await db.one("UPDATE ark_whitelist_requests SET state='awaiting_identity',actor=$2,note='Demande acceptée par le staff. EOS à associer avant autorisation serveur.',updated_at=now() WHERE id=$1 AND state='pending' RETURNING *",[arg,i.user.id]);
@@ -239,7 +252,7 @@ async function handle(i,db,env=process.env){
   }
   if(!row){await i.editReply('La demande a déjà été traitée.');return true;}
   await publishReview(i.client,db,row).catch(e=>console.warn('ARK whitelist review update',e.code||e.name));
-  if(['approved','refused','unconfirmed','awaiting_identity'].includes(row.state))await notify(i.client,row);
+  if(['approved','refused','cancelled','unconfirmed','awaiting_identity'].includes(row.state))await notify(i.client,row);
   await i.editReply(statusLabel[row.state]+' — '+MAPS[row.map].label+(row.note?'\n'+row.note:''));
   console.log('ARK whitelist review map='+row.map+' state='+row.state);
  }catch(e){
