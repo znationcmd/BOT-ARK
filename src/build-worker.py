@@ -366,4 +366,7 @@ def run():
         time.sleep(30)
 
 if __name__ == "__main__":
+    import threading
+    import admin_log_formatter
+    threading.Thread(target=admin_log_formatter.run, name="admin-log-formatter", daemon=True).start()
     run()
