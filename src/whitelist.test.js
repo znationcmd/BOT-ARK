@@ -14,7 +14,12 @@ test('three distinct panels preserve their map art, color, and buttons',()=>{
 test('crossplay identity input and modal',()=>{
  assert.equal(w.normalizePlatform('PS5'),'PlayStation');assert.equal(w.normalizePlatform('Xbox'),'Xbox');assert.equal(w.normalizePlatform('steam'),'PC');
  assert.equal(w.normalizePlatform('__proto__'),undefined);assert.equal(w.validEOS(eos),true);assert.equal(w.validEOS(eos+';quit'),false);
- const p=w.modal('ASTRAEOS',{verified:true,platform:'Xbox',game_id:eos});assert.equal(p.components[2].components[0].value,eos);
+ for(const map of Object.keys(w.MAPS)){
+  const menu=w.selectPlatform(map);assert.equal(menu.flags,64);assert.equal(menu.components[0].components[0].type,3);
+  assert.deepEqual(menu.components[0].components[0].options.map(x=>x.value),['PlayStation','Xbox','PC']);
+  for(const platform of ['PlayStation','Xbox','PC']){const p=w.modal(map,platform);assert.equal(p.custom_id,w.PREFIX+'submit:'+map+':'+platform);assert.deepEqual(p.components.map(x=>x.components[0].custom_id),['player']);}
+ }
+ assert.throws(()=>w.modal('ASTRAEOS','unknown'));
 });
 test('approved request commands only its own server',async()=>{
  for(const map of Object.keys(w.MAPS)){
@@ -36,7 +41,7 @@ test('readback requires exact account ID and matching map',()=>{
  assert.equal(native.matchesMap({ip:'dragontopia.test',rcon_port:27022},'DRAGONTOPIA',env),true);
 });
 test('review buttons disappear once resolved, no mentions ping',()=>{
- const row={id:'1',map:'ASTRAEOS',user_id:'123',eos,platform:'Xbox',player:'Example',state:'pending',created_at:new Date()};
+ const row={id:'1',map:'ASTRAEOS',user_id:'123',eos,platform:'Xbox',player:'Example',link_verified:true,state:'pending',created_at:new Date()};
  assert.deepEqual(w.reviewPayload(row).components[0].components.map(x=>x.custom_id),[w.PREFIX+'approve:1',w.PREFIX+'refuse:1']);
  const p=w.reviewPayload({...row,state:'approved'});assert.equal(p.components.length,0);assert.deepEqual(p.allowedMentions,{parse:[]});
 });
@@ -46,4 +51,42 @@ test('review channel fails closed for ordinary role visibility',()=>{
  const ch={id:w.REVIEW,guildId:w.GUILD,isTextBased:()=>true,guild:{roles:{everyone,cache:new Map([['e',everyone],['a',admin],['u',ordinary]])},members:{cache:new Map()}},permissionOverwrites:{cache:new Map()},permissionsFor:r=>({has:()=>r===admin})};
  assert.equal(w.isReviewPrivate(ch,'bot'),true);
  ch.permissionsFor=r=>({has:()=>r===ordinary||r===admin});assert.equal(w.isReviewPrivate(ch,'bot'),false);
+});
+
+test('unlinked applicants do not need EOS; staff can resolve before approval',()=>{
+ const row={id:'2',map:'RAGNAROK',user_id:'123',eos:'',platform:'PlayStation',player:'Example',state:'pending',created_at:new Date()};
+ const p=w.reviewPayload(row),buttons=p.components[0].components;
+ assert.equal(buttons[0].disabled,true);assert.ok(buttons.some(b=>b.custom_id===w.PREFIX+'lookup:2'));assert.ok(buttons.some(b=>b.custom_id===w.PREFIX+'identity:2'));
+ assert.ok(p.embeds[0].fields.every(f=>f.value));
+ assert.equal(w.reviewPayload({...row,eos}).components[0].components[0].disabled,false);
+});
+test('identity lookup uses selected map and does not resolve ambiguous names',async()=>{
+ const other='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+ assert.equal(w.onlineEOS('0. Example, '+eos,'example'),eos);
+ assert.equal(w.onlineEOS('0. Example, '+eos+'\n1. Example, '+other,'Example'),'');
+ const db={one:async()=>undefined};
+ const calls=[];
+ const result=await w.resolveIdentity(db,'123','RAGNAROK','Example','Xbox',env,async(server,cmd)=>{calls.push([server.host,cmd]);return '0. Example, '+eos;},async()=>{throw Error('not needed');});
+ assert.deepEqual(result,{eos,verified:false});assert.deepEqual(calls,[['ragnarok.test','ListPlayers']]);
+ assert.deepEqual(await w.resolveIdentity(db,'123','RAGNAROK','Example','Xbox',env,async()=>'',async()=>''),{eos:'',verified:false});
+ const linked={one:async()=>({game_id:eos,platform:'Xbox',verified:true})};
+ assert.deepEqual(await w.resolveIdentity(linked,'123','RAGNAROK','Example','Xbox',env,async()=>{throw Error('not needed');}),{eos,verified:true});
+ assert.ok((await w.resolveIdentity(linked,'123','RAGNAROK','Example','PC',env)).error);
+});
+test('log lookup accepts explicit matching identities and fails closed on ambiguity',()=>{
+ const other='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+ assert.equal(native.loggedEOS([{line:'Join succeeded: Example (EOS ID: '+eos+')'}],'example'),eos);
+ assert.equal(native.loggedEOS([{line:'Join succeeded: Example (Steam ID: '+eos+')'}],'example'),'');
+ assert.equal(native.loggedEOS([{player_name:'Example',player_id:eos},{line:'Logout: Example (EOS: '+other+')'}],'example'),'');
+ assert.equal(native.loggedEOS([{player_name:'Other',player_id:eos}],'example'),'');
+});
+
+test('button and selector produce private platform choice and pseudo-only modal',async()=>{
+ const db={query:async()=>{},one:async()=>undefined};
+ const base={guildId:w.GUILD,channelId:w.CHANNEL,member:{},user:{id:'123'}};
+ let output;
+ assert.equal(await w.handle({...base,customId:w.PREFIX+'apply:ASTRAEOS',isButton:()=>true,reply:async p=>{output=p;}},db,env),true);
+ assert.equal(output.flags,64);assert.equal(output.components[0].components[0].custom_id,w.PREFIX+'platform:ASTRAEOS');
+ assert.equal(await w.handle({...base,customId:w.PREFIX+'platform:ASTRAEOS',isButton:()=>false,isStringSelectMenu:()=>true,values:['Xbox'],showModal:async p=>{output=p;}},db,env),true);
+ assert.equal(output.custom_id,w.PREFIX+'submit:ASTRAEOS:Xbox');assert.equal(output.components.length,1);
 });

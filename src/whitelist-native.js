@@ -192,4 +192,32 @@ async function auditAccess(env=process.env){
  console.log('ARK access audit complete read_only=true');
 }
 
-module.exports={verifyNative,includesEOS,matchesMap,listPaths,auditAccess,safeSettings,inspectIniAccess};
+// Only accept explicit EOS evidence from the selected Nitrado service.
+// A matching display name is a candidate for staff review, not proof of ownership.
+function loggedEOS(lines,player){
+ const target=String(player).trim().toLowerCase();
+ const found=new Set();
+ for(const entry of lines){
+  if(typeof entry.player_name==='string'&&entry.player_name.trim().toLowerCase()===target&&EXACT_ID.test(entry.player_id||''))found.add(entry.player_id.toLowerCase());
+  const line=String(entry.line||'');
+  const match=line.match(/(?:Join succeeded:|Logout:)\s*(.+?)\s*\(\s*(?:EOS(?:[ _-]?ID)?|ProductUserId)\s*[:=]\s*([a-f0-9]{32})\s*\)/i);
+  if(match&&match[1].trim().toLowerCase()===target)found.add(match[2].toLowerCase());
+ }
+ return found.size===1?[...found][0]:'';
+}
+async function lookupLoggedEOS(db,map,player,env=process.env){
+ if(!MAPS.includes(map)||!player)return '';
+ const cfg=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',['1413520544657313904']))?.config;
+ const token=cfg?.nitrado_token_enc?require('./crypto').decrypt(cfg.nitrado_token_enc):env.NITRADO_TOKEN;
+ if(!token)return '';
+ const servers=await Promise.all(SERVICE_IDS.map(async id=>({id,gs:await gameserver(token,id).catch(()=>null)})));
+ const matches=servers.filter(x=>x.gs&&matchesMap(x.gs,map,env));
+ if(matches.length!==1)return '';
+ const source='Nitrado '+matches[0].id;
+ const args=['1413520544657313904',source,player];
+ const activity=await db.all("SELECT player_name,player_id FROM ark_activity_logs WHERE guild_id=$1 AND source=$2 AND lower(trim(player_name))=lower($3) AND player_id ~* '^[a-f0-9]{32}$' AND event_type IN ('connect','disconnect') LIMIT 1000",args);
+ const raw=await db.all("SELECT line FROM ark_game_logs WHERE guild_id=$1 AND source=$2 AND strpos(lower(line),lower($3))>0 AND (line ILIKE '%EOS%' OR line ILIKE '%ProductUserId%') ORDER BY id DESC LIMIT 1000",args);
+ return loggedEOS([...activity,...raw],player);
+}
+
+module.exports={loggedEOS,lookupLoggedEOS,verifyNative,includesEOS,matchesMap,listPaths,auditAccess,safeSettings,inspectIniAccess};
