@@ -1,0 +1,38 @@
+'use strict';
+const {SlashCommandBuilder,MessageFlags}=require('discord.js');
+const db=require('./db');
+const KEY='extinction_duel_v1:';
+const CREATURES=[
+ ['Rex','ARK classique',115,26,'🦖'],['Giganotosaurus','ARK classique',140,24,'🦖'],['Argentavis','ARK classique',90,20,'🦅'],['Wyverne','ARK classique',105,25,'🐉'],['Spinosaurus','ARK classique',112,25,'🦕'],['Thylacoleo','ARK classique',94,23,'🐾'],['Yutyrannus','ARK classique',106,23,'🦖'],['Shadowmane','ARK classique',108,26,'🐈'],
+ ['Omega Rex','Omega',130,29,'✨'],['Omega Raptor','Omega',92,27,'✨'],['Omega Giga','Omega',150,30,'✨'],['Omega Wyverne','Omega',122,29,'✨'],
+ ['Primal Chaos Rex','Primal Chaos',136,29,'🔥'],['Primal Chaos Raptor','Primal Chaos',102,26,'🔥'],['Primal Chaos Giga','Primal Chaos',148,30,'🔥'],['Primal Chaos Wyverne','Primal Chaos',126,28,'🔥'],
+ ['Dragontopia Griffon','Dragontopia',111,27,'🪽'],['Runic Wyverne','Dragontopia',131,29,'🐉'],['Shiny Rex','Dragontopia',124,27,'💎'],
+ ['Moro Rex','Moro',145,29,'👑'],['Moro Giganotophis','Moro',137,30,'🐍'],['Moro Indomitable','Moro',144,28,'⚔️']
+].map(([name,family,hp,attack,emoji],id)=>({id,name,family,hp,attack,emoji}));
+const commands=()=>[
+ new SlashCommandBuilder().setName('extinction-duel').setDescription('Voir tes cartes EXTINCTION DUEL'),
+ new SlashCommandBuilder().setName('extinction-booster').setDescription('Ouvrir un booster gratuit toutes les 12 heures'),
+ new SlashCommandBuilder().setName('extinction-defier').setDescription('Défier un joueur dans EXTINCTION DUEL').addUserOption(o=>o.setName('joueur').setDescription('Ton adversaire').setRequired(true))
+].map(c=>c.setDMPermission(false).toJSON());
+async function get(k){const r=await db.one('SELECT value FROM ark_system WHERE key=$1',[KEY+k]);try{return JSON.parse(r?.value||'null')}catch{return null}}
+async function set(k,v){await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[KEY+k,JSON.stringify(v)])}
+const starter=()=>({cards:[0,2,5],lastBooster:0,wins:0,losses:0});
+async function profile(id){let p=await get('user:'+id);if(!p){p=starter();await set('user:'+id,p)}return p}
+const card=id=>CREATURES[id];
+const draw=()=>Math.floor(Math.random()*CREATURES.length);
+const button=(id,label,style=2,disabled=false)=>({type:2,custom_id:'extduel:'+id,label,style,disabled});
+const actions=(g,disabled=false)=>[{type:1,components:[button(g.id+':attack','⚔️ Attaquer',1,disabled),button(g.id+':guard','🛡️ Défendre',2,disabled),button(g.id+':special','✨ Spécial',3,disabled)]}];
+function view(g){const a=g.players[g.turn],b=g.players[1-g.turn];return {content:'🃏 **EXTINCTION DUEL — COMBAT**\n'+g.players.map((p,n)=>'<@'+p.id+'> · '+card(p.card).emoji+' **'+card(p.card).name+'** · ❤️ '+p.hp+'/'+card(p.card).hp+(p.guard?' · 🛡️':'')).join('\n')+'\n\n🎯 Tour de <@'+a.id+'>\n'+(g.log||'Que le meilleur gagne !'),components:actions(g),allowedMentions:{parse:[]}}}
+async function handle(i){
+ const command=i.isChatInputCommand()&&['extinction-duel','extinction-booster','extinction-defier'].includes(i.commandName),press=i.isButton()&&i.customId.startsWith('extduel:');
+ if(!command&&!press)return false;
+ if(!i.guildId){await i.reply({content:'Jeu disponible uniquement sur le serveur Discord.',flags:MessageFlags.Ephemeral});return true}
+ try{
+ if(command&&i.commandName==='extinction-duel'){const p=await profile(i.user.id);await i.reply({content:'🃏 **EXTINCTION DUEL — Ta collection**\n'+p.cards.map(id=>card(id).emoji+' '+card(id).name+' · '+card(id).family+' · ❤️'+card(id).hp+' ⚔️'+card(id).attack).join('\n')+'\n🏆 '+p.wins+' victoire(s) · '+p.losses+' défaite(s)',flags:MessageFlags.Ephemeral});return true}
+ if(command&&i.commandName==='extinction-booster'){const p=await profile(i.user.id),now=Date.now(),wait=43200000-(now-p.lastBooster);if(wait>0){await i.reply({content:'⏳ Prochain booster dans '+Math.ceil(wait/3600000)+' h.',flags:MessageFlags.Ephemeral});return true}const won=[draw(),draw(),draw()];p.cards.push(...won);p.lastBooster=now;await set('user:'+i.user.id,p);await i.reply({content:'🎁 **Booster EXTINCTION DUEL**\n'+won.map(id=>card(id).emoji+' **'+card(id).name+'** ('+card(id).family+')').join('\n'),flags:MessageFlags.Ephemeral});return true}
+ if(command&&i.commandName==='extinction-defier'){const other=i.options.getUser('joueur',true);if(other.bot||other.id===i.user.id){await i.reply({content:'Choisis un autre joueur humain.',flags:MessageFlags.Ephemeral});return true}const p=await profile(i.user.id),q=await profile(other.id);const id=i.id;const g={id,guild:i.guildId,players:[{id:i.user.id,card:p.cards[0],hp:card(p.cards[0]).hp,guard:false},{id:other.id,card:q.cards[0],hp:card(q.cards[0]).hp,guard:false}],turn:0,created:Date.now(),log:'Défi lancé ! Chaque joueur joue à son tour.'};await set('game:'+id,g);await i.reply(view(g));return true}
+ if(press){const [id,action]=i.customId.slice(8).split(':');const g=await get('game:'+id);if(!g||g.guild!==i.guildId||g.done||Date.now()-g.created>86400000){await i.reply({content:'Ce duel est terminé ou expiré.',flags:MessageFlags.Ephemeral});return true}const a=g.players[g.turn],b=g.players[1-g.turn];if(i.user.id!==a.id){await i.reply({content:'Ce n’est pas ton tour.',flags:MessageFlags.Ephemeral});return true}if(action==='guard'){a.guard=true;g.log='🛡️ <@'+a.id+'> se protège.'}else{const base=card(a.card).attack;const damage=Math.max(1,Math.floor((action==='special'?base*1.35:base)*(b.guard?0.5:1)));b.hp=Math.max(0,b.hp-damage);b.guard=false;g.log=(action==='special'?'✨ Attaque spéciale':'⚔️ Attaque')+' : '+damage+' dégâts !'}if(b.hp<=0){g.done=true;const winner=await profile(a.id),loser=await profile(b.id);winner.wins++;loser.losses++;await set('user:'+a.id,winner);await set('user:'+b.id,loser);g.log+='\n🏆 <@'+a.id+'> remporte le duel !'}else g.turn=1-g.turn;await set('game:'+id,g);const v=view(g);if(g.done)v.components=actions(g,true);await i.update(v);return true}
+ }catch(e){console.error('Extinction Duel:',e.message);if(i.deferred||i.replied)await i.followUp({content:'⚠️ Duel momentanément indisponible.',flags:MessageFlags.Ephemeral});else await i.reply({content:'⚠️ Duel momentanément indisponible.',flags:MessageFlags.Ephemeral});return true}
+ return false;
+}
+module.exports={commands,handle,CREATURES};
