@@ -155,11 +155,12 @@ async function syncPlatformRequest(db,row,env=process.env){
  // Never send an unverified Xbox/PSN/Steam display name to RCON.
  let eos=validEOS(row.eos)?row.eos:'';
  if(!eos){
-  const found=await resolveIdentity(db,row.user_id,row.map,row.character_name||row.player,row.platform,env).catch(()=>null);
-  if(found&&validEOS(found.eos))eos=found.eos;
+  // ListPlayers on ASA may expose the platform account name instead of the character name.
+  const platformMatch=await resolveIdentity(db,row.user_id,row.map,row.player,row.platform,env).catch(()=>null);
+  if(platformMatch&&validEOS(platformMatch.eos))eos=platformMatch.eos;
   if(!eos&&row.character_name&&row.character_name.trim().toLowerCase()!==row.player.trim().toLowerCase()){
-   const platformMatch=await resolveIdentity(db,row.user_id,row.map,row.player,row.platform,env).catch(()=>null);
-   if(platformMatch&&validEOS(platformMatch.eos))eos=platformMatch.eos;
+   const characterMatch=await resolveIdentity(db,row.user_id,row.map,row.character_name,row.platform,env).catch(()=>null);
+   if(characterMatch&&validEOS(characterMatch.eos))eos=characterMatch.eos;
   }
  }
  if(!eos){
