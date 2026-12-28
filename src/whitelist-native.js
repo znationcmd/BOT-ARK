@@ -102,13 +102,51 @@ function safeSettings(gs){
  }
  return {fields,ids,exclusiveIds,exclusive:flags.length?(flags.every(x=>x===true)?true:flags.every(x=>x===false)?false:null):null,password:passwordStates.includes(true)?true:passwordStates.length&&passwordStates.every(x=>x===false)?false:null};
 }
+
+function inspectIniAccess(text,env){
+ let section='',password=null,exclusive=null,botPasswordMatches=null;
+ for(const raw of String(text).split(/\r?\n/)){
+  const line=raw.trim();if(!line||/^[;#]/.test(line))continue;
+  const header=line.match(/^\[([^\]]+)\]$/);if(header){section=header[1].toLowerCase();continue;}
+  if(section!=='serversettings')continue;
+  const assign=line.match(/^([^=]+)=(.*)$/);if(!assign)continue;
+  const key=assign[1].trim().toLowerCase(),value=assign[2].trim().replace(/^"(.*)"$/,'$1');
+  if(key==='serverpassword'){password=value.length>0;botPasswordMatches=env.ARK_JOIN_PASSWORD?value===env.ARK_JOIN_PASSWORD:null;}
+  if(key==='useexclusivelist'&&/^(?:true|false|1|0)$/i.test(value))exclusive=/^(?:true|1)$/i.test(value);
+ }
+ return {readable:true,password,exclusive,botPasswordMatches};
+}
+async function auditIni(ftp,gs,env){
+ const logs=gs.game_specific?.log_files||[];
+ const bases=['','/'];
+ for(const log of logs){
+  const filename=typeof log==='string'?log:log?.path||log?.name;
+  if(!filename)continue;const i=filename.search(/ShooterGame\//i);
+  if(i>=0)bases.push(filename.slice(0,i));
+ }
+ const paths=[...new Set(bases.flatMap(base=>['WindowsServer','LinuxServer'].map(platform=>base+'ShooterGame/Saved/Config/'+platform+'/GameUserSettings.ini')))];
+ const {Writable}=require('node:stream');
+ for(const p of paths){
+  try{
+   const size=await ftp.size(p);if(!size||size>2000000)continue;
+   const chunks=[];let total=0;
+   await ftp.downloadTo(new Writable({write(chunk,enc,cb){total+=chunk.length;if(total>2000000)return cb(Error('ini_limit'));chunks.push(Buffer.from(chunk));cb();}}),p);
+   if(total!==size)continue;
+   const result=inspectIniAccess(Buffer.concat(chunks).toString('utf8'),env);
+   if(result.password!==null||result.exclusive!==null)return result;
+  }catch{}
+ }
+ return {readable:false,password:null,exclusive:null,botPasswordMatches:null};
+}
+
 async function auditFiles(gs,env){
- const result={normal:new Set(),exclusive:new Set(),normalReadable:false,exclusiveReadable:false};
+ const result={normal:new Set(),exclusive:new Set(),normalReadable:false,exclusiveReadable:false,ini:{readable:false,password:null,exclusive:null,botPasswordMatches:null}};
  const f=gs.credentials?.ftp;if(!f?.hostname||!f?.username||!f?.password)return result;
  const {Client}=require('basic-ftp'),{Writable}=require('node:stream');
  const ftp=new Client(5000);
  try{
   await ftp.access({host:f.hostname,port:Number(f.port||21),user:f.username,password:f.password,secure:env.NITRADO_FTP_TLS==='true'});
+  result.ini=await auditIni(ftp,gs,env);
   for(const type of ['normal','exclusive']){
    const paths=listPaths(gs).map(p=>type==='normal'?p:p.replace('PlayersJoinNoCheckList.txt','PlayersExclusiveJoinList.txt'));
    for(const p of paths){
@@ -148,10 +186,10 @@ async function auditAccess(env=process.env){
   }
   let approved=0,waiting=0;
   try{const counts=await db.one("SELECT count(*) FILTER(WHERE state='approved')::int AS approved,count(*) FILTER(WHERE state IN('pending','unconfirmed','processing'))::int AS waiting FROM ark_whitelist_requests WHERE guild_id=$1 AND map=$2",['1413520544657313904',map]);approved=counts?.approved||0;waiting=counts?.waiting||0;}catch{}
-  const summary={map,exclusive:settings.exclusive,passwordSet:settings.password,configFields:settings.fields,normalFileReadable:files.normalReadable,normalFileCount:files.normal.size,exclusiveFileReadable:files.exclusiveReadable,exclusiveFileCount:files.exclusive.size,existingListCount:trusted.size,online,onlineInList,approved,waiting};
+  const summary={map,exclusive:settings.exclusive,passwordSet:settings.password,ini:files.ini,configFields:settings.fields,normalFileReadable:files.normalReadable,normalFileCount:files.normal.size,exclusiveFileReadable:files.exclusiveReadable,exclusiveFileCount:files.exclusive.size,existingListCount:trusted.size,online,onlineInList,approved,waiting};
   console.log('ARK access audit '+JSON.stringify(summary));
  }
  console.log('ARK access audit complete read_only=true');
 }
 
-module.exports={verifyNative,includesEOS,matchesMap,listPaths,auditAccess,safeSettings};
+module.exports={verifyNative,includesEOS,matchesMap,listPaths,auditAccess,safeSettings,inspectIniAccess};
