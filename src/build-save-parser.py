@@ -15,17 +15,50 @@ try:
     if not save.is_asa:
         emit({"error": "not_asa"})
         sys.exit(2)
+    # Use the actual owning-team property, not the broad structure
+    # classifier (it also accepts many world/system objects).
+    structures = save.get_structures()
+    container = save.container
+    team_cache = getattr(container, "_classified_teams", None)
+    name_cache = getattr(container, "_classified_names", None)
+    tribe_names = {}
+    try:
+        for tribe in save.read_embedded_store().tribes:
+            if isinstance(tribe.tribe_id, int) and isinstance(tribe.name, str) and tribe.name.strip():
+                tribe_names[tribe.tribe_id] = tribe.name.strip()
+    except Exception:
+        pass  # Some hosts use sidecar tribe files instead.
     rows = {}
+    candidates = set()
     missing = 0
     conflicts = 0
-    for obj in save.get_structures():
+    for obj in structures:
         if not obj.guid or not obj.class_name:
             missing += 1
+            obj.evict_properties()
+            continue
+        guid, cls = canonical_guid(obj.guid), str(obj.class_name)
+        candidates.add(guid)
+        if isinstance(team_cache, dict):
+            team = team_cache.get(obj.id)
         else:
-            guid, cls = canonical_guid(obj.guid), str(obj.class_name)
-            if guid in rows and rows[guid] != cls:
+            team = obj.get_property_value("TargetingTeam")
+        # ASV/ARK ownership convention: player/tribe team >= 50000.
+        # Exclude reserved unclaimed/abandoned and world/system teams.
+        if isinstance(team, int) and not isinstance(team, bool) and 50000 <= team < 2000000000:
+            names = name_cache.get(obj.id, ()) if isinstance(name_cache, dict) else (
+                obj.get_property_value("OwnerName"),
+                obj.get_property_value("TamerString"),
+                obj.get_property_value("TribeName"),
+            )
+            owner = tribe_names.get(team)
+            if not owner:
+                owner = next((v.strip() for v in (names[2:3] + names[:1])
+                              if isinstance(v, str) and v.strip()), None)
+            entry = {"class": cls, "team": team, "owner": owner[:100] if owner else None}
+            if guid in rows and rows[guid] != entry:
                 conflicts += 1
-            rows[guid] = cls
+            rows[guid] = entry
         obj.evict_properties()
     # arkparser identifies per-row errors by GUID. Preserve those IDs in the
     # historical seen set so a later successful reparse is not a new build.
@@ -56,6 +89,7 @@ try:
     for guid in uncertain:
         rows.pop(guid, None)
     emit({"objects": save.object_count, "structures": rows,
+          "candidates": sorted(candidates),
           "uncertain": sorted(uncertain), "positional_errors": positional_errors})
 except Exception as exc:
     emit({"error": type(exc).__name__})
