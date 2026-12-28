@@ -155,7 +155,7 @@ async function handle(i,db,env=process.env){
   if(['apply','platform','status','submit'].includes(action)){
    if(!scoped(i,CHANNEL)||!validMap(arg)){await reply(i,'Utilise le salon whitelist prévu.');return true;}
    const prior=await latest(db,i.user.id,arg);
-   if(action==='status'||(prior&&prior.state!=='refused')){await reply(i,statusText(prior,arg));return true;}
+   if(action==='status'||(prior&&prior.state!=='refused')){await i.reply({content:statusText(prior,arg),flags:FLAGS,components:[{type:1,components:[button('status:'+arg,'Actualiser mon statut',2,'🔄')]}],allowedMentions:{parse:[]}});return true;}
    if(action==='apply'&&i.isButton()){
     await i.reply(selectPlatform(arg));return true;
    }
@@ -176,7 +176,7 @@ async function handle(i,db,env=process.env){
    let row;
    try{row=await db.one('INSERT INTO ark_whitelist_requests(guild_id,map,user_id,eos,player,platform,link_verified) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[GUILD,arg,i.user.id,eos,player,platform,identity.verified]);}catch(e){if(e.code!=='23505')throw e;row=await latest(db,i.user.id,arg);await i.editReply(statusText(row,arg));return true;}
    let published=true;try{await publishReview(i.client,db,row);}catch(e){published=false;console.warn('ARK whitelist review pending',e.code||e.name);}
-   await i.editReply(published?'✅ Demande transmise aux administrateurs de **'+MAPS[arg].label+'**. Tu recevras un message privé après validation.':'Demande enregistrée. Notification aux administrateurs en attente. Tu peux consulter son état avec « Ma demande ».');
+   await i.editReply({content:published?'✅ **'+MAPS[arg].label+'** — demande envoyée au staff.\n'+statusText(row,arg):'**'+MAPS[arg].label+'** — demande enregistrée. Envoi au staff en attente.',components:[{type:1,components:[button('status:'+arg,'Voir mon statut',2,'📋')]}]});
    return true;
   }
   if(!(i.isButton()||(action==='setid'&&i.isModalSubmit?.()))||!scoped(i,REVIEW)||!i.memberPermissions?.has(8n)||!/^\d+$/.test(arg)){await reply(i,'Action réservée aux administrateurs.');return true;}
