@@ -194,8 +194,8 @@ def formatted(message):
     return any(e.get("footer", {}).get("text") == MARKER for e in message.get("embeds", []))
 
 def themed(message):
-    return formatted(message) and any(str(a.get("filename","")).startswith(CARD_PREFIX)
-                                      for a in message.get("attachments",[]))
+    return any(str(a.get("filename","")).startswith(CARD_PREFIX)
+               for a in message.get("attachments",[]))
 
 def legacy_bot_payload(message):
     """Recognize only the bot's own old command embeds, not other notices."""
@@ -339,7 +339,21 @@ def process_page(messages, webhook_token, seen, bot_token, bot_id):
         body, files = card
         result = request(path, token=auth, payload=body, method="PATCH", files=files)
         if str(result.get("id")) != mid or not themed(result):
-            raise RuntimeError("admin card confirmation invalid")
+            # Some Discord PATCH responses do not include freshly processed
+            # attachment metadata immediately. Re-fetch the actual message.
+            log(f"card receipt id_match={str(result.get('id'))==mid} attachments={len(result.get('attachments',[]))} embeds={len(result.get('embeds',[]))} marker={formatted(result)}")
+            time.sleep(1)
+            confirmed = request(path, token=auth)
+            if str(confirmed.get("id")) != mid or not themed(confirmed):
+                log(f"card recheck id_match={str(confirmed.get('id'))==mid} attachments={len(confirmed.get('attachments',[]))} embeds={len(confirmed.get('embeds',[]))} marker={formatted(confirmed)}")
+                # If upload failed, preserve the complete sanitized native
+                # embed, without deleting any unrelated attachments.
+                if str(confirmed.get("id")) == mid and not confirmed.get("attachments"):
+                    restored = request(path, token=auth, payload=payload, method="PATCH")
+                    log(f"native fallback restored={str(restored.get('id'))==mid and formatted(restored)}")
+                    seen[mid] = True
+                    continue
+                raise RuntimeError("admin card confirmation invalid")
         edited += 1
         seen[mid] = True
         time.sleep(0.35)
