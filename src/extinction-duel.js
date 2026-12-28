@@ -1112,7 +1112,7 @@ async function resolveArtwork(id){
  let url=null;
  for(const host of ['https://ark.wiki.gg','https://ark.fandom.com']){
  try{
- const q=new URLSearchParams({action:'query',titles:'File:'+name+'.png',prop:'imageinfo',iiprop:'url',format:'json'});
+ const q=new URLSearchParams({action:'query',titles:'File:'+name+' Screenshot.jpg',prop:'imageinfo',iiprop:'url',format:'json'});
  const r=await fetch(host+'/api.php?'+q,{headers:{'User-Agent':'ExtinctionDuel/1.0'},signal:AbortSignal.timeout(4500)});
  if(!r.ok){console.warn('Duel artwork HTTP',name,host,r.status);continue}
  const j=await r.json();const p=Object.values(j.query?.pages||{})[0];const u=p?.imageinfo?.[0]?.url;
@@ -1125,12 +1125,12 @@ async function resolveArtwork(id){
 async function cardVisual(id){
  await resolveArtwork(id);
  const c=card(id),e=cardEmbed(id),sharp=require('sharp'),esc=x=>String(x).replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[v]));
- const color='#'+e.color.toString(16).padStart(6,'0'),url=artwork[id];const saved=await get('artwork-png:'+id);let photo=typeof saved==='string'?Buffer.from(saved,'base64'):null;
- if(!photo&&typeof url==='string'&&/^https:\/\//.test(url)){try{const r=await fetch(url,{signal:AbortSignal.timeout(3500)});if(r.ok){const b=Buffer.from(await r.arrayBuffer());if(b.length<8000000){photo=await sharp(b).resize(480,380,{fit:'cover'}).png().toBuffer();await set('artwork-png:'+id,photo.toString('base64'));console.log('Duel artwork persisted',id,c.name)}}}catch{}}
- const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="540" height="760"><rect width="540" height="760" rx="28" fill="#10151c"/><rect x="9" y="9" width="522" height="742" rx="24" fill="none" stroke="'+color+'" stroke-width="8"/><rect x="30" y="112" width="480" height="380" rx="8" fill="#222b36"/><g fill="#ffffff" font-family="sans-serif" text-anchor="middle"><text x="270" y="45" font-size="21" font-weight="bold">EXTINCTION DUEL</text><text x="270" y="83" font-size="'+Math.min(29,Math.floor(740/c.name.length))+'">'+esc(c.name)+'</text><text x="270" y="300" font-size="20" fill="#b9c3cf">ILLUSTRATION EN ATTENTE</text><text x="270" y="535" font-size="23" fill="'+color+'">'+esc(e.author.name.split(' • ')[1])+'</text><text x="145" y="596" font-size="28">PV '+c.hp+'</text><text x="395" y="596" font-size="28">ATQ '+c.attack+'</text><text x="270" y="657" font-size="20">'+esc(c.family)+'</text><text x="270" y="713" font-size="16">CMD EXTINCTION  •  #'+id+'</text></g></svg>');
+ const color='#'+e.color.toString(16).padStart(6,'0'),url=artwork[id];const saved=await get('artwork-photo-v2:'+id);let photo=typeof saved==='string'?Buffer.from(saved,'base64'):null;
+ if(!photo&&typeof url==='string'&&/^https:\/\//.test(url)){try{const r=await fetch(url,{signal:AbortSignal.timeout(3500)});if(r.ok){const b=Buffer.from(await r.arrayBuffer());if(b.length<8000000){photo=await sharp(b).resize(480,380,{fit:'cover'}).png().toBuffer();await set('artwork-photo-v2:'+id,photo.toString('base64'));console.log('Duel artwork persisted',id,c.name)}}}catch{}}
+ const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="540" height="760"><rect width="540" height="760" rx="28" fill="#10151c"/><rect x="9" y="9" width="522" height="742" rx="24" fill="none" stroke="'+color+'" stroke-width="8"/><rect x="30" y="112" width="480" height="380" rx="8" fill="#222b36"/><g fill="#ffffff" font-family="sans-serif" text-anchor="middle"><text x="270" y="45" font-size="21" font-weight="bold">EXTINCTION DUEL</text><text x="270" y="83" font-size="'+Math.min(29,Math.floor(740/c.name.length))+'">'+esc(c.name)+'</text>'+(photo?'':'<text x="270" y="300" font-size="20" fill="#b9c3cf">ILLUSTRATION EN ATTENTE</text>')+'<text x="270" y="535" font-size="23" fill="'+color+'">'+esc(e.author.name.split(' • ')[1])+'</text><text x="145" y="596" font-size="28">PV '+c.hp+'</text><text x="395" y="596" font-size="28">ATQ '+c.attack+'</text><text x="270" y="657" font-size="20">'+esc(c.family)+'</text><text x="270" y="713" font-size="16">CMD EXTINCTION  •  #'+id+'</text></g></svg>');
  const file='extinction-'+id+'.png';const buffer=await sharp(svg).composite(photo?[{input:photo,left:30,top:112}]:[]).png().toBuffer();return {attachment:buffer,name:file};
 }
-async function visualPayload(ids){const unique=[...new Set(ids)];try{const files=await Promise.all(unique.map(cardVisual));return {files,embeds:ids.map(id=>({...cardEmbed(id),image:{url:'attachment://extinction-'+id+'.png'}}))}}catch(e){console.warn('Duel card render',e.message);return {embeds:ids.map(cardEmbed)}}}
+async function visualPayload(ids){const unique=[...new Set(ids)];try{const files=await Promise.all(unique.map(cardVisual));return {files,embeds:ids.map(id=>({color:cardEmbed(id).color,image:{url:'attachment://extinction-'+id+'.png'}}))}}catch(e){console.warn('Duel card render',e.message);return {embeds:ids.map(cardEmbed)}}}
 
 const draw=()=>Math.floor(Math.random()*CREATURES.length);
 const button=(id,label,style=2,disabled=false)=>({type:2,custom_id:'extduel:'+id,label,style,disabled});
