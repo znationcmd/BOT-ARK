@@ -217,6 +217,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
  stopVoiceXP();stopVoiceXP=require('./common-pass-voice').start(client);
  stopCommonCycle();stopCommonCycle=require('./common-pass-cycle').start();
+ require('./nitrado').startStructureFeed(client);
  stopMapXP();stopMapXP=require('./map-pass-playtime').start(process.env,undefined,client);
  migrateArkClosed().catch(e=>console.warn('ARK archive migration',e.code||e.message));
  repairArkTickets().catch(e=>console.warn('ARK ticket repair',e.code||e.name));
