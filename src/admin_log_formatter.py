@@ -262,17 +262,10 @@ def legacy_bot_payload(message):
     return {"content":"","embeds":out,"allowed_mentions":{"parse":[]}} if out else None
 
 def graphic_payload(payload):
-    """Keep the original searchable content under a spoiler; attach full-color cards.
-    If details are too long, keep all native fields visible instead of dropping them.
-    """
+    """One visible graphical attachment per event. Text only in accessible alt."""
     files=[]
     attachments=[]
-    images=[]
-    text_parts=[]
-    source=payload.get("embeds") or []
-    sanitized=[]
-    for i, original in enumerate(source):
-        # Do not publish raw secrets, including data in already-formatted embeds.
+    for i, original in enumerate(payload.get("embeds") or []):
         e=json.loads(json.dumps(original))
         e["title"]=redact(e.get("title","Action administrative"))
         if e.get("description"):
@@ -280,7 +273,6 @@ def graphic_payload(payload):
         for f in e.get("fields",[]):
             f["name"]=redact(f.get("name",""))
             f["value"]=redact(f.get("value",""))
-        sanitized.append(e)
         key=admin_card.map_key(e)
         if not key:
             return None
@@ -292,26 +284,55 @@ def graphic_payload(payload):
             text.append(e["description"])
         if e.get("timestamp"):
             text.append(admin_card.local_time(e["timestamp"]))
-        detail="\n".join(text).replace("||","¦¦")
-        text_parts.append(detail)
+        detail="\n".join(text)
         files.append((filename,raw))
         attachments.append({"id":i,"filename":filename,"description":admin_card.plain(detail)[:1000]})
-        images.append({"color":e.get("color",0),"image":{"url":"attachment://"+filename},
-                       "footer":{"text":MARKER}})
-    alt="\n\n".join(text_parts)
-    prefix="📋 **Détails en texte** (toucher pour afficher)\n"
-    if len(alt)+len(prefix)+4 <= 1950:
-        content=prefix+"||"+alt+"||"
-    else:
-        content=""
-        # Preserve *every* existing field for unusually long batch entries.
-        images=[]
-        for i,e in enumerate(sanitized):
-            copy={key:e[key] for key in ("author","title","color","description","fields","footer","timestamp") if key in e}
-            copy["image"]={"url":"attachment://"+files[i][0]}
-            images.append(copy)
-    return ({"content":content,"embeds":images,"attachments":attachments,
+    if not files:
+        return None
+    return ({"content":"","embeds":[],"attachments":attachments,
              "allowed_mentions":{"parse":[]}},files)
+
+def clean_display(message):
+    """Only our image(s) and no text, spoilers, footer or duplicate native card."""
+    if message.get("content"):
+        return False
+    names=[str(a.get("filename","")) for a in message.get("attachments",[]) if str(a.get("filename","")).startswith(CARD_PREFIX)]
+    if len(names)!=len(set(names)):
+        return False
+    return all(set(e).issubset({"type","image","color","id"}) and e.get("image")
+               for e in message.get("embeds",[]))
+
+def image_only_embeds(message):
+    images=[]
+    for e in message.get("embeds",[]):
+        image=e.get("image") or {}
+        url=image.get("url")
+        if isinstance(url,str) and url.startswith("https://") and CARD_PREFIX in url.split("?")[0]:
+            images.append({"image":{"url":url}})
+    return images
+
+def preserve_existing_card(path,auth,message):
+    """Remove duplicate textual presentation while retaining branded image files."""
+    branded=[a for a in message.get("attachments",[]) if str(a.get("filename","")).startswith(CARD_PREFIX)]
+    if branded:
+        # Keep only the most recent copy of each graphical filename;
+        # never touch unrelated attachments from other workflows.
+        other=[a for a in message.get("attachments",[]) if a not in branded]
+        by_name={}
+        for a in branded:
+            by_name[a["filename"]]=a
+        retained=other+list(by_name.values())
+        attachments=[{"id":a["id"],"filename":a["filename"],**({"description":a["description"]} if a.get("description") else {})}
+                     for a in retained]
+        return request(path,token=auth,payload={"content":"","embeds":[],"attachments":attachments,
+                       "allowed_mentions":{"parse":[]}},method="PATCH")
+    images=image_only_embeds(message)
+    if images:
+        # The API sometimes omits attachments consumed by an embed. Keep the
+        # verified image reference, but not its accompanying text or footer.
+        return request(path,token=auth,payload={"content":"","embeds":images,
+                       "allowed_mentions":{"parse":[]}},method="PATCH")
+    return None
 
 def verify(bot_token):
     channel = request("/channels/" + CHANNEL, bot_token)
@@ -334,80 +355,78 @@ def process_page(messages, webhook_token, seen, bot_token, bot_id):
         is_bot = not message.get("webhook_id") and str(message.get("author",{}).get("id")) == bot_id
         if not mid.isdigit() or not (is_webhook or is_bot) or mid in seen:
             continue
-        if themed(message):
-            seen[mid] = True
-            continue
         if is_webhook:
             path = f"/webhooks/{WEBHOOK}/{webhook_token}/messages/{mid}"
             auth = None
-            if not message.get("content") and not message.get("embeds"):
-                message = request(path)
         else:
             path = f"/channels/{CHANNEL}/messages/{mid}"
             auth = bot_token
-        if themed(message) or message.get("attachments"):
-            seen[mid] = True
+        if themed(message):
+            if not clean_display(message):
+                result=preserve_existing_card(path,auth,message)
+                if result and str(result.get("id")) == mid and clean_display(result):
+                    edited += 1
+                    time.sleep(.25)
+            seen[mid]=True
+            continue
+        if not message.get("content") and not message.get("embeds"):
+            # Already presented as a standalone attachment (some REST
+            # responses hide attachment metadata). Never re-upload.
+            seen[mid]=True
+            continue
+        if message.get("attachments"):
+            # Do not edit unrelated files.
+            seen[mid]=True
             continue
         if formatted(message):
-            # Old plain embeds are already sanitized and can be themed in place.
-            payload = {"content":"","embeds":message.get("embeds",[]),"allowed_mentions":{"parse":[]}}
+            payload={"content":"","embeds":message.get("embeds",[]),"allowed_mentions":{"parse":[]}}
             if not any(admin_card.map_key(e) for e in payload["embeds"]):
-                payload = restore_text_payload(message)
+                payload=restore_text_payload(message)
         elif is_webhook and not message.get("embeds"):
-            payload = format_message(message.get("content") or "", message.get("timestamp"))
+            payload=format_message(message.get("content") or "",message.get("timestamp"))
         elif is_bot:
-            payload = legacy_bot_payload(message)
+            payload=legacy_bot_payload(message)
         else:
-            payload = None
+            payload=None
         if payload is None:
-            seen[mid] = True
+            seen[mid]=True
             continue
         try:
-            card = graphic_payload(payload)
+            card=graphic_payload(payload)
         except Exception as exc:
-            log("card fallback " + type(exc).__name__)
-            card = None
+            log("card render fallback "+type(exc).__name__)
+            card=None
         if card is None:
-            # Preserve an existing rich message, but sanitize newly received raw logs.
-            if not formatted(message) and is_webhook:
-                result = request(path, token=auth, payload=payload, method="PATCH")
-                if str(result.get("id")) != mid or not formatted(result):
-                    raise RuntimeError("admin edit confirmation invalid")
-            seen[mid] = True
+            # Do not overwrite any existing graphical upload with a native
+            # duplicate. Only clean newly received raw sensitive messages.
+            if is_webhook and not message.get("embeds"):
+                request(path,token=auth,payload=payload,method="PATCH")
+            seen[mid]=True
             continue
-        body, files = card
-        result = request(path, token=auth, payload=body, method="PATCH", files=files)
-        if str(result.get("id")) != mid or not themed(result):
-            # Some Discord PATCH responses do not include freshly processed
-            # attachment metadata immediately. Re-fetch the actual message.
-            log(f"card receipt id_match={str(result.get('id'))==mid} attachments={len(result.get('attachments',[]))} embeds={len(result.get('embeds',[]))} marker={formatted(result)} integrated_image={rendered_image(result)}")
-            time.sleep(1)
-            confirmed = request(path, token=auth)
-            if str(confirmed.get("id")) != mid or not themed(confirmed):
-                log(f"card recheck id_match={str(confirmed.get('id'))==mid} attachments={len(confirmed.get('attachments',[]))} embeds={len(confirmed.get('embeds',[]))} marker={formatted(confirmed)} integrated_image={rendered_image(confirmed)}")
-                # Discord may suppress a referenced attachment in its response.
-                # Try retaining the image as a normal visible attachment,
-                # with the same searchable text and no image reference.
-                if str(confirmed.get("id")) == mid and not confirmed.get("attachments"):
-                    standalone = dict(body)
-                    standalone["embeds"] = [{"color":e.get("color",0),"footer":{"text":MARKER}} for e in body["embeds"]]
-                    result = request(path, token=auth, payload=standalone, method="PATCH", files=files)
-                    log(f"standalone receipt id_match={str(result.get('id'))==mid} attachments={len(result.get('attachments',[]))} integrated_image={rendered_image(result)}")
-                    if str(result.get("id"))==mid and themed(result):
-                        edited += 1
-                        seen[mid] = True
-                        time.sleep(.35)
-                        continue
-                    # If neither mode works, preserve the complete native card.
-                    restored = request(path, token=auth, payload=payload, method="PATCH")
-                    log(f"native fallback restored={str(restored.get('id'))==mid and formatted(restored)}")
-                    seen[mid] = True
-                    continue
-                raise RuntimeError("admin card confirmation invalid")
+        body,files=card
+        try:
+            result=request(path,token=auth,payload=body,method="PATCH",files=files)
+        except ApiError as exc:
+            if exc.status != 400:
+                raise
+            # A Discord client may require an embedded image reference.
+            # Still render the card ONLY, without title/fields/footer/spoiler.
+            body["embeds"]=[{"image":{"url":"attachment://"+filename}} for filename,_ in files]
+            result=request(path,token=auth,payload=body,method="PATCH",files=files)
+        if str(result.get("id")) != mid:
+            raise RuntimeError("admin card identity mismatch")
+        if not clean_display(result):
+            confirmed=request(path,token=auth)
+            if not clean_display(confirmed):
+                raise RuntimeError("admin card display not cleared")
+        # A successful edit with empty content/embeds and a file upload is
+        # valid on Discord; some webhook receipts suppress attachment metadata.
+        # Do not restore the old native card (it creates a visible duplicate).
+        log(f"single_card id={mid} attachment_visible_in_receipt={themed(result)}")
         edited += 1
-        seen[mid] = True
-        time.sleep(0.35)
-    while len(seen) > 1000:
+        seen[mid]=True
+        time.sleep(.35)
+    while len(seen)>1000:
         seen.popitem(last=False)
     return edited
 
