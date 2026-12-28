@@ -562,6 +562,14 @@ const CREATURES=[
 ["Kong (Megapithecus)","Omega",155,31,"👑"],
 ["Frozen Stegosaurus","Shiny! Dinos Ascended",120,26,"💎"],
 ["Burning Triceratops","Shiny! Dinos Ascended",120,26,"💎"]
+,
+["Grigori (Dodo Wyvern)","Omega",140,29,"✨"],
+["Shuf (Shinehorn)","Omega",140,29,"✨"],
+["Lunara (Snow Owl)","Omega",140,29,"✨"],
+["Horn of Jericho (Eurypterid)","Omega",140,29,"✨"],
+["Kialani (Gigantoraptor)","Omega",140,29,"✨"],
+["Temperance (Murder Turkey)","Omega",140,29,"✨"],
+["Saber (Cat)","Omega",140,29,"✨"]
 ].map(([name,family,hp,attack,emoji],id)=>({id,name,family,hp,attack,emoji}));
 const commands=()=>[
  new SlashCommandBuilder().setName('extinction-duel').setDescription('Voir tes cartes EXTINCTION DUEL'),
