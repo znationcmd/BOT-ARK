@@ -160,7 +160,16 @@ async function syncPlatformRequest(db,row,env=process.env){
  }
  if(!eos){
   const lookupName=String(row.character_name||row.player).slice(0,60);
-  const note='EOS introuvable pour le personnage ARK « '+lookupName+' » sur '+row.map+'. Le bot ne retrouve pas une correspondance unique dans ListPlayers ou les journaux Nitrado. Vérifier que ce serveur renvoie bien le joueur connecté ; aucune inscription native effectuée.';
+  const server=serverFor(row.map,env);
+  let detail='RCON non configuré pour cette carte.';
+  if(server){
+   try{
+    const list=String(await request(server,'ListPlayers'));
+    const matches=list.split(/\r?\n/).filter(line=>/^\s*\d+\.\s+.+,\s*[a-f0-9]{32}\s*$/i.test(line));
+    detail=matches.length?'RCON voit '+matches.length+' joueur(s), mais aucun EOS unique pour ce personnage. Vérifier le nom exact affiché en jeu.':/no players connected|aucun joueur/i.test(list)?'RCON répond : aucun joueur connecté sur cette carte. Vérifier le serveur RCON ciblé.':'RCON répond, mais ListPlayers ne fournit pas de joueurs au format attendu. Vérifier la connexion RCON et le format ASA.';
+   }catch(e){detail='Échec de la commande RCON ListPlayers ('+String(e.code||e.name||'erreur').slice(0,30)+').';}
+  }
+  const note='EOS introuvable pour le personnage ARK « '+lookupName+' » sur '+row.map+'. '+detail+' Aucune inscription native effectuée.';
   return await db.one("UPDATE ark_whitelist_requests SET note=$2,updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[row.id,note])||row;
  }
  const claimed=await db.one("UPDATE ark_whitelist_requests SET state='processing',eos=$2,updated_at=now() WHERE id=$1 AND state IN ('awaiting_identity','unconfirmed') RETURNING *",[row.id,eos]);
