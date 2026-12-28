@@ -1101,7 +1101,24 @@ try{Object.assign(artwork,JSON.parse(process.env.EXTINCTION_DUEL_ARTWORK||'{}'))
 function cardEmbed(id){const c=card(id),n=c.name.toLowerCase();const rarity=/godly|divine/.test(n)?['DIVINE',0xe6b450]:/demonic|celestial|mythic/.test(n)?['MYTHIQUE',0xdc2626]:/boss|apex|omega/.test(n)?['LÉGENDAIRE',0xd97706]:/alpha|astral|lightning/.test(n)?['ÉPIQUE',0x9333ea]:['COMMUNE',0x64748b];const url=artwork[id];return {title:c.emoji+' '+c.name,color:rarity[1],author:{name:'EXTINCTION DUEL • '+rarity[0]},fields:[{name:'❤️ Vie',value:String(c.hp),inline:true},{name:'⚔️ Attaque',value:String(c.attack),inline:true},{name:'Collection',value:c.family,inline:false}],footer:{text:'#'+id+' • '+(typeof url==='string'&&/^https:\/\//.test(url)?'CMD EXTINCTION':'Illustration authentique en attente')},...(typeof url==='string'&&/^https:\/\//.test(url)?{image:{url}}:{})}}
 
 
+
+const wikiArtCache=new Map();
+async function resolveArtwork(id){
+ if(artwork[id])return artwork[id];
+ const c=card(id);if(!c||c.family!=='ARK classique')return null;
+ const cached=wikiArtCache.get(id);if(cached&&cached.until>Date.now())return cached.url;
+ let url=null;
+ try{
+ const name=({Wyverne:'Wyvern',Griffon:'Griffin'})[c.name]||c.name;
+ const q=new URLSearchParams({action:'query',titles:name,prop:'pageimages',piprop:'original',format:'json',redirects:'1'});
+ const r=await fetch('https://ark.wiki.gg/api.php?'+q,{headers:{'User-Agent':'ExtinctionDuel/1.0 (Discord community card game)'},signal:AbortSignal.timeout(4500)});
+ if(r.ok){const j=await r.json();const p=Object.values(j.query?.pages||{})[0];const u=p?.original?.source;if(p&&!p.missing&&p.title?.toLowerCase()===name.toLowerCase()&&typeof u==='string'&&/^https:\/\/[^/]+\.wiki\.gg\//.test(u))url=u;}
+ }catch(e){console.warn('Duel wiki artwork',c.name,e.message)}
+ wikiArtCache.set(id,{url,until:Date.now()+(url?86400000:600000)});if(url)artwork[id]=url;return url;
+}
+
 async function cardVisual(id){
+ await resolveArtwork(id);
  const c=card(id),e=cardEmbed(id),sharp=require('sharp'),esc=x=>String(x).replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[v]));
  const color='#'+e.color.toString(16).padStart(6,'0'),url=artwork[id];let photo=null;
  if(typeof url==='string'&&/^https:\/\//.test(url)){try{const r=await fetch(url,{signal:AbortSignal.timeout(3500)});if(r.ok){const b=Buffer.from(await r.arrayBuffer());if(b.length<8000000)photo=await sharp(b).resize(480,380,{fit:'cover'}).png().toBuffer()}}catch{}}
@@ -1218,6 +1235,6 @@ async function panels(client){
  ['1587202726117376193','ARÈNE 3 VS 3','COLLECTIONNE • COMPOSE • COMBATS','#a855f7','⚔️ ARÈNE — EXTINCTION DUEL','Choisis trois créatures et défie un autre joueur.',[{name:'🃏 Collection',value:'Explore '+CREATURES.length+' cartes et leurs raretés.',inline:true},{name:'⚔️ Combat',value:'Attaque, défense, pouvoir spécial et changement.',inline:true}],[button('panel:collection','🃏 Ma collection',2),button('panel:challenge','⚔️ Lancer un duel',1)]],
  ['1587203226338594960','MARCHÉ DES CARTES','COLLECTIONNE • ÉCHANGE','#d5a35b','🔄 ÉCHANGES — EXTINCTION DUEL','Échange tes doubles avec les autres collectionneurs.',[{name:'🤝 Échanger',value:'Choisis un partenaire puis les numéros des cartes.'}],[button('panel:collection','🃏 Voir mes cartes',2),button('trade-start','🔄 Proposer un échange',1),button('market-list','Publier une carte',3)]],
  ['1587203508988547132','OUVERTURE DE BOOSTERS','DÉCOUVRE TES CRÉATURES','#ef4444','🎁 BOOSTERS — EXTINCTION DUEL','Ouvre un booster gratuit toutes les 12 heures.',[{name:'Contenu',value:'3 cartes aléatoires par booster.'}],[button('panel:booster','🎁 Ouvrir mon booster',3)]]];
- for(const [id,title,sub,color,heading,description,fields,buttons] of entries){try{const ch=await client.channels.fetch(id);if(!ch?.isTextBased())continue;const old=await get('panel:'+id);const m=old?await ch.messages.fetch(old).catch(()=>null):null;const version='graphic-v4-'+CREATURES.length;if(m&&m.embeds[0]?.footer?.text?.endsWith(version))continue;const embed={title:heading,description,fields,color:parseInt(color.slice(1),16),footer:{text:'CMD EXTINCTION • '+version}};const payload={embeds:[embed],components:[{type:1,components:buttons}]};try{payload.files=[{attachment:await panelArt(title,sub,color),name:'duel-banner.png'}];embed.image={url:'attachment://duel-banner.png'}}catch(e){console.warn('Duel banner',e.message)}if(m)await m.edit({...payload,attachments:[]});else{const sent=await ch.send(payload);await set('panel:'+id,sent.id)}}catch(e){console.error('Extinction Duel panel',id,e.message)}}
+ for(const [id,title,sub,color,heading,description,fields,buttons] of entries){try{const ch=await client.channels.fetch(id);if(!ch?.isTextBased())continue;const old=await get('panel:'+id);const m=old?await ch.messages.fetch(old).catch(()=>null):null;const version='graphic-v5-'+CREATURES.length;if(m&&m.embeds[0]?.footer?.text?.endsWith(version))continue;const embed={title:heading,description,fields,color:parseInt(color.slice(1),16),footer:{text:'CMD EXTINCTION • '+version}};const payload={embeds:[embed],components:[{type:1,components:buttons}]};try{payload.files=[{attachment:await panelArt(title,sub,color),name:'duel-banner.png'}];embed.image={url:'attachment://duel-banner.png'}}catch(e){console.warn('Duel banner',e.message)}if(m)await m.edit({...payload,attachments:[]});else{const sent=await ch.send(payload);await set('panel:'+id,sent.id)}}catch(e){console.error('Extinction Duel panel',id,e.message)}}
 }
 module.exports={commands,handle,panels,CREATURES};
