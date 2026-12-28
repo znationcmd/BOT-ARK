@@ -5,7 +5,7 @@ const BACKEND='https://cmd-ark-shop-backend-production.up.railway.app';
 const PORTAL='https://cmd-ark-portail-production.up.railway.app/marche';
 const prefix='cmd-market:';
 const names={
- 'marche-panneau':'Publier ou actualiser le panneau permanent du marché (administration)','marche-lier':'Lier le compte du marché avec son code officiel à 6 caractères','marche-delier':'Vérifier la dissociation du compte du marché','marche-solde':'Voir ton solde officiel de Coins','marche-offres':'Voir les offres réelles des joueurs','marche-acheter':'Acheter une offre si la livraison est autorisée','marche-encheres':'Voir les enchères actives','marche-encherir':'Enchérir si la livraison est autorisée','marche-boutique':'Voir la boutique officielle','marche-achat-boutique':'Acheter dans la boutique si la livraison est autorisée','marche-roue':'Voir les lots et le prix de la roue','marche-tourner':'Tourner la roue si la livraison est autorisée','marche-loterie':'Voir la loterie officielle','marche-historique':'Voir ton historique de transactions','marche-boite':'Voir ta boîte aux lettres officielle',
+ 'marche-installer-salons':'Installer les panneaux du marché dans les cinq salons configurés (administration)','marche-panneau':'Publier ou actualiser le panneau permanent du marché (administration)','marche-lier':'Lier le compte du marché avec son code officiel à 6 caractères','marche-delier':'Vérifier la dissociation du compte du marché','marche-solde':'Voir ton solde officiel de Coins','marche-offres':'Voir les offres réelles des joueurs','marche-acheter':'Acheter une offre si la livraison est autorisée','marche-encheres':'Voir les enchères actives','marche-encherir':'Enchérir si la livraison est autorisée','marche-boutique':'Voir la boutique officielle','marche-achat-boutique':'Acheter dans la boutique si la livraison est autorisée','marche-roue':'Voir les lots et le prix de la roue','marche-tourner':'Tourner la roue si la livraison est autorisée','marche-loterie':'Voir la loterie officielle','marche-historique':'Voir ton historique de transactions','marche-boite':'Voir ta boîte aux lettres officielle',
  'tribu-creer':'Créer une fiche tribu sur une carte','tribu-modifier':'Modifier ta fiche tribu','tribu-consulter':'Consulter tes fiches tribu privées','tribu-membres':'Gérer les membres de ta tribu','tribu-recrutement':'Rechercher ou modifier le recrutement','tribu-supprimer':'Supprimer une fiche tribu avec confirmation'
 };
 const operations={'marche-delier':'unlink','marche-solde':'balance','marche-offres':'offers','marche-acheter':'buy','marche-encheres':'auctions','marche-encherir':'bid','marche-boutique':'shop','marche-achat-boutique':'shopBuy','marche-roue':'wheel','marche-tourner':'spin','marche-loterie':'lottery','marche-historique':'history','marche-boite':'mail'};
@@ -55,6 +55,19 @@ function format(d){
 }
 const panelButtons=[['balance','💰 Mon compte'],['tribe','🏠 Ma base'],['shop','🛒 Boutique'],['offers','📦 Offres des joueurs'],['auctions','🔨 Enchères'],['wheel','🎡 Roue de la fortune'],['lottery','🎟️ Loterie'],['mail','📬 Boîte aux lettres'],['history','📜 Historique'],['link','🔗 Lier mon compte'],['summary','🔄 Actualiser']];
 const panel=()=>[panelButtons.slice(0,4),panelButtons.slice(4,8),panelButtons.slice(8)].map(row=>({type:1,components:row.map(([id,label])=>({type:2,style:id==='summary'?1:2,custom_id:prefix+id,label}))}));
+const MARKET_CHANNELS={
+ '1423650434509180939':{title:'💰 MON COMPTE — SHOP & AUCTIONS',description:'Consulte ton solde et ton compte ARK. Les informations personnelles sont visibles uniquement par toi.',buttons:[['balance','💰 Mon compte'],['history','📜 Historique'],['link','🔗 Lier mon compte']]},
+ '1484160867770699776':{title:'🔨 ENCHÈRES PUBLIQUES — CMD EXTINCTION',description:'Les enchères sont ouvertes à la consultation de tous. Les mises et achats sont traités individuellement.',buttons:[['auctions','🔨 Voir les enchères'],['summary','🔄 Actualiser']]},
+ '1435721400747819202':{title:'🎟️ LOTERIE — CMD EXTINCTION',description:'Consulte le jackpot, le prix du ticket et tes participations. Les achats sont privés et soumis à la disponibilité du service.',buttons:[['lottery','🎟️ Voir la loterie']]},
+ '1421743545777131602':{title:'🎡 ROUE DE LA FORTUNE & CASINO',description:'Roue de la fortune officielle du marché ARK. Espace casino réservé aux futurs mini-jeux : aucun débit ni gain de Coins tant que le moteur n’est pas opérationnel.',buttons:[['wheel','🎡 Voir la roue']]},
+ '1424665585735827477':{title:'📦 OFFRES DES JOUEURS & BROCANTE',description:'Consulte les offres et objets proposés par les joueurs. Les transactions sont individuelles et vérifiées par le marché.',buttons:[['offers','📦 Voir les offres'],['shop','🛒 Boutique']]}
+};
+function channelPayload(channelId,d){
+ const config=MARKET_CHANNELS[channelId];if(!config)return publicPayload(d);
+ const components=[{type:1,components:config.buttons.map(([id,label])=>({type:2,style:id==='summary'?1:2,custom_id:prefix+id,label}))}];
+ const count=channelId==='1484160867770699776'?'Enchères actives : '+Number(d?.auctions||0):channelId==='1424665585735827477'?'Offres disponibles : '+Number(d?.offers||0):'';
+ return {embeds:[{title:config.title,color:0x7357d6,description:config.description+(count?'\\n\\n'+count:'')+'\\n\\nActualisation automatique toutes les deux minutes.',timestamp:new Date().toISOString()}],components,allowedMentions:{parse:[]}};
+}
 const guildId=()=>String(process.env.RCON_GUILD_ID||process.env.CMD_SEASON_GUILD_ID||'');
 const panelKey=(guild,channel)=>'cmd_market_panel:'+guild+':'+channel;
 // Never put a player's balance, mailbox, coordinates or linked account into a public message.
@@ -71,7 +84,7 @@ async function ensurePanel(client,channelId,create=true){
   const channel=await client.channels.fetch(channelId);
   if(channel?.guildId!==guild||![0,5].includes(channel.type))throw Error('invalid channel');
   const r=await request('market',client.user.id,{op:'summary'});
-  const payload=publicPayload(r.data);
+  const payload=channelPayload(channelId,r.data);
   const old=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
   let msg;
   if(old){try{msg=await channel.messages.fetch(old.value)}catch(e){if(Number(e.code)!==10008)throw e}}
@@ -139,6 +152,11 @@ async function handle(i){
  try{
   if(modal&&i.customId.startsWith(prefix+'tribe-form:')){const {body,attachment}=tribeForm.read(i);const image=await picture(attachment);if(image)body.image=image;const r=await run(i,'tribe',body);await i.editReply(await tribeReply(i,r.data));return true}
   if(modal){const r=await run(i,'market',{op:'link',code:i.fields.getTextInputValue('code')});await i.editReply(resultPayload(r.data));return true}
+  if(isMarket&&i.commandName==='marche-installer-salons'){
+   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator)){await i.editReply({content:'Réservé aux administrateurs.'});return true}
+   const ok=[],failed=[];for(const [id,config] of Object.entries(MARKET_CHANNELS)){try{const p=await ensurePanel(i.client,id,true);ok.push(config.title+' : '+p.url)}catch(e){failed.push(config.title+' : '+(e.code||e.message))}}
+   await i.editReply({content:'Panneaux installés : '+ok.length+'/5\\n'+ok.join('\\n')+(failed.length?'\\nÉchecs : '+failed.join(' ; '):''),allowedMentions:{parse:[]}});return true;
+  }
   if(isMarket&&i.commandName==='marche-panneau'){
    if(!i.memberPermissions?.has(PermissionFlagsBits.ManageMessages)){await i.editReply({content:'Seuls les administrateurs et gestionnaires de messages peuvent publier le panneau.'});return true}
    const p=await ensurePanel(i.client,i.channelId);
