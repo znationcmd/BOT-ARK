@@ -90,11 +90,13 @@ async function ensurePanel(client,channelId,create=true){
   if(channel?.guildId!==guild||![0,5].includes(channel.type))throw Error('invalid channel');
   const r=await request('market',client.user.id,{op:channelId==='1484160867770699776'?'auctions':'summary'});
   const payload=channelPayload(channelId,r.data);
+  const photoId=({'1423650434509180939':'1484159345900912670','1421743545777131602':'1587401680079687700'})[channelId];
+  if(photoId)await require('./panel-photo').decorate(channel,photoId,payload).catch(e=>console.warn('Market panel photo',e.message));
   const old=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
   let msg;
   if(old){try{msg=await channel.messages.fetch(old.value)}catch(e){if(Number(e.code)!==10008)throw e}}
   if(msg&&msg.author.id!==client.user.id)throw Error('invalid panel owner');
-  if(msg)await msg.edit(payload);
+  if(msg)await msg.edit({...payload,attachments:[]});
   else if(create||old){msg=await channel.send(payload);await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,msg.id]);}
   if(!msg)throw Error('panel not found');
   let pinned=msg.pinned===true;
