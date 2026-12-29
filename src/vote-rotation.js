@@ -22,8 +22,8 @@ async function cmdTick(ch,client,db,recent,current){
  const posted=await ch.send(p);await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[CMD_KEY,JSON.stringify({id:posted.id,at:Date.now()})]);if(existing)await existing.delete().catch(()=>{});console.log('CMD TOP SERVEUR vote panel posted channel='+CHANNEL+' message='+posted.id);
 }
 async function notifyVotes(client,db){
- await db.query('ALTER TABLE shared_top_server_votes ADD COLUMN IF NOT EXISTS cmd_voter_id text, ADD COLUMN IF NOT EXISTS cmd_notified_at timestamptz');
- const rows=await db.all("SELECT id,cmd_voter_id,created_at FROM shared_top_server_votes WHERE server_id=$1 AND cmd_voter_id IS NOT NULL AND cmd_notified_at IS NULL ORDER BY created_at LIMIT 50",['4e2a2bad-89a4-4b37-93be-9de6b8b20185']);
+ await db.query('ALTER TABLE shared_top_server_votes ADD COLUMN IF NOT EXISTS cmd_voter_id text, ADD COLUMN IF NOT EXISTS cmd_notified_at timestamptz, ADD COLUMN IF NOT EXISTS cmd_nickname text');
+ const rows=await db.all("SELECT id,cmd_voter_id,cmd_nickname,created_at FROM shared_top_server_votes WHERE server_id=$1 AND cmd_voter_id IS NOT NULL AND cmd_notified_at IS NULL ORDER BY created_at LIMIT 50",['4e2a2bad-89a4-4b37-93be-9de6b8b20185']);
  if(!rows.length)return;
  const webhook=process.env.CMD_TOP_VOTE_WEBHOOK_URL;
  if(!webhook)return;
@@ -31,7 +31,8 @@ async function notifyVotes(client,db){
  let name='Un joueur';
  if(/^\d{17,20}$/.test(v.cmd_voter_id)){const user=await client.users.fetch(v.cmd_voter_id).catch(()=>null);name=user?.globalName||user?.username||'Un joueur';}
  else if(v.cmd_voter_id.startsWith('sphere:'))name='Membre CMD SPHERE';
- const response=await fetch(webhook+'?wait=true',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:name.slice(0,80),content:name+' vient de voter pour le serveur !',allowed_mentions:{parse:[]}})});
+ if(v.cmd_nickname)name=v.cmd_nickname;
+ const response=await fetch(webhook+'?wait=true',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:name.slice(0,80),content:name.replace(/[@`*_~|<>]/g,'')+' vient de voter pour le serveur !',allowed_mentions:{parse:[]}})});
  if(!response.ok)throw Error('CMD vote webhook HTTP '+response.status);
  await db.query('UPDATE shared_top_server_votes SET cmd_notified_at=NOW() WHERE id=$1',[v.id]);
  console.log('CMD vote notification delivered '+v.id);
