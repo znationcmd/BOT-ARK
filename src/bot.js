@@ -315,6 +315,26 @@ async function monthlyColor(client){
  }finally{monthlyColorBusy=false}
 }
 
-const moduleTimer=setInterval(()=>{monthlyColor(client).catch(e=>console.warn('Monthly color',e.message));modules.tick(client).catch(()=>{});extinctionCasino.panel(client).catch(e=>console.warn('Casino panel',e.message));extinctionDuel.panels(client).catch(e=>console.warn('Duel panels',e.message));extinctionGiveaway.tick(client).catch(e=>console.warn('Extinction giveaway',e.message));extinctionLottery.tick(client).catch(e=>console.warn('Extinction lottery',e.message))},60000);moduleTimer.unref();
+
+let restartNoticeBusy=false;
+async function restartNotice(client){
+ if(restartNoticeBusy||!client?.isReady())return;
+ const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+ if(p.hour!=='07'||p.minute!=='57')return;
+ restartNoticeBusy=true;
+ try{
+ const key='ark_restart_notice:'+p.year+'-'+p.month+'-'+p.day;
+ if(await db.one('SELECT value FROM ark_system WHERE key=$1',[key]))return;
+ const ch=await client.channels.fetch('1461743308798951525');
+ if(ch.guildId!=='1413520544657313904'||!ch.isTextBased())return;
+ const payload={content:'@everyone',embeds:[{title:'⚠️ REDÉMARRAGE DES SERVEURS DANS 3 MINUTES',description:'🗺️ Astraeos • Ragnarok • Dragontopia\n\n🔄 Redémarrage programmé à 08h00.\nMettez vos personnages et vos dinos en sécurité avant le redémarrage.',color:0xe74c3c,footer:{text:'CMD EXTINCTION ARK'}}],allowedMentions:{parse:['everyone']}};
+ try{await require('./panel-photo').decorate(ch,'1484156072770932756',payload);}catch(e){console.warn('ARK restart image unavailable',e.message);}
+ const msg=await ch.send(payload);
+ await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[key,msg.id]);
+ console.log('ARK restart notice sent',msg.id);
+ }finally{restartNoticeBusy=false;}
+}
+
+const moduleTimer=setInterval(()=>{restartNotice(client).catch(e=>console.warn('ARK restart notice',e.message));monthlyColor(client).catch(e=>console.warn('Monthly color',e.message));modules.tick(client).catch(()=>{});extinctionCasino.panel(client).catch(e=>console.warn('Casino panel',e.message));extinctionDuel.panels(client).catch(e=>console.warn('Duel panels',e.message));extinctionGiveaway.tick(client).catch(e=>console.warn('Extinction giveaway',e.message));extinctionLottery.tick(client).catch(e=>console.warn('Extinction lottery',e.message))},60000);moduleTimer.unref();
 module.exports={start,status,tribePermissions,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{stopRiddles();stopJokes();stopVotes();clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
 
