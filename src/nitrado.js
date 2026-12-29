@@ -109,22 +109,57 @@ async function patchFeed(client){
  const key='ark_patch_wildcard_seen',old=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]),seen=new Set(old?JSON.parse(old.value):[]);
  for(const x of official.reverse()){if(seen.has(String(x.gid)))continue;if(old)await ch.send({embeds:[{title:String(x.title).slice(0,250),url:x.url,description:'Patch notes officielles ARK: Survival Ascended — Studio Wildcard',color:0x39b9c9}],allowedMentions:{parse:[]}});seen.add(String(x.gid));await save(key,JSON.stringify([...seen].slice(-300)));}
  if(!old)await save(key,JSON.stringify([...seen]));
+ console.log('ARK Wildcard patch feed checked announcements='+official.length);
  }catch(e){console.warn('ARK Wildcard patch feed',e.message);}
- if(!process.env.CURSEFORGE_API_KEY){console.warn('ARK mod patch feed: CurseForge API key unavailable');return;}
- const token=await statusToken();if(!token)return;
+ const token=await statusToken();if(!token){console.warn('ARK patch feed: Nitrado token unavailable');return;}
  const mods=new Map();
- for(const id of statusIds){const gs=(await api(token,'/services/'+id+'/gameservers')).gameserver;const map=statusMap(gs),raw=gs.settings?.config?.['active-mods'];if(!map||typeof raw!=='string')continue;for(const m of raw.split(',').map(x=>x.trim().replace(/-dev$/,''))){if(!/^\d+$/.test(m))continue;if(!mods.has(m))mods.set(m,[]);mods.get(m).push(map);}}
- for(const [id,maps] of mods){
- try{
- const res=await fetch('https://api.curseforge.com/v1/mods/'+id,{headers:{'x-api-key':process.env.CURSEFORGE_API_KEY},signal:AbortSignal.timeout(10000)});if(!res.ok)continue;
- const m=(await res.json()).data;if(String(m?.id)!==id)continue;
- const file=(m.latestFiles||[]).filter(x=>x.releaseType===1&&x.isAvailable!==false).sort((a,b)=>Date.parse(b.fileDate)-Date.parse(a.fileDate))[0];if(!file)continue;
- const key='ark_mod_patch:'+id,old=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
- if(old&&old.value!==String(file.id)){const url=m.links?.websiteUrl;await ch.send({embeds:[{title:('🧩 Mise à jour — '+m.name).slice(0,250),description:'Cartes concernées : '+maps.join(', ')+'\nVersion publiée : '+String(file.displayName||file.fileName).slice(0,300)+'\nDisponible sur CurseForge ; installation Nitrado non confirmée.',...(typeof url==='string'&&url.startsWith('https://')?{url}:{}),color:0xf28c28}],allowedMentions:{parse:[]}});}
- if(old?.value!==String(file.id))await save(key,String(file.id));
- }catch(e){console.warn('ARK mod patch feed',id,e.name);}
+ let mapsRead=0;
+ for(const id of statusIds){
+  try{
+   const gs=(await api(token,'/services/'+id+'/gameservers')).gameserver;
+   const map=statusMap(gs),raw=gs.settings?.config?.['active-mods'];
+   const ids=Array.isArray(raw)?raw:typeof raw==='string'?raw.split(','):[];
+   if(!map||!ids.length)continue;
+   mapsRead++;
+   for(const m of ids.map(x=>String(x).trim().replace(/-dev$/,''))){
+    if(!/^\d+$/.test(m))continue;
+    if(!mods.has(m))mods.set(m,new Set());mods.get(m).add(map);
+   }
+  }catch(e){console.warn('ARK mod list unavailable',id,e.name);}
  }
- console.log('ARK patch feed checked mods='+mods.size);
+ // Prefer the authenticated official API. When no key is configured, use only
+ // public release metadata, via the same read-only proxy as the mod list.
+ const apiKey=process.env.CURSEFORGE_API_KEY;
+ const base=apiKey?'https://api.curseforge.com/v1':'https://api.curse.tools/v1/cf';
+ const headers=apiKey?{'x-api-key':apiKey,Accept:'application/json'}:{Accept:'application/json'};
+ let checked=0,failed=0,announced=0;
+ const queue=[...mods];
+ const worker=async()=>{
+  while(queue.length){
+   const [id,maps]=queue.shift();
+   try{
+    const res=await fetch(base+'/mods/'+id,{headers,signal:AbortSignal.timeout(10000),redirect:'error'});
+    if(!res.ok)throw Error('HTTP '+res.status);
+    const m=(await res.json()).data;
+    if(String(m?.id)!==id||typeof m.name!=='string')throw Error('Invalid mod metadata');
+    const files=(m.latestFiles||[]).filter(x=>x.releaseType===1&&x.isAvailable!==false&&Number.isFinite(Date.parse(x.fileDate)));
+    const serverFiles=files.filter(x=>/windows.?server|linux.?server/i.test(x.fileName||x.displayName||''));
+    const file=(serverFiles.length?serverFiles:files).sort((a,b)=>Date.parse(b.fileDate)-Date.parse(a.fileDate)||Number(b.id)-Number(a.id))[0];
+    if(!file){checked++;continue;}
+    const key='ark_mod_patch:'+id,old=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
+    if(old&&Number(file.id)>Number(old.value)){
+     let url;
+     try{const u=new URL(m.links?.websiteUrl);if(u.protocol==='https:'&&['www.curseforge.com','curseforge.com'].includes(u.hostname)&&u.pathname.startsWith('/ark-survival-ascended/mods/'))url=u.origin+u.pathname.replace(/\/$/,'')+'/files/'+file.id;}catch{}
+     await ch.send({embeds:[{title:('🧩 PATCH NOTES — '+m.name).slice(0,250),description:'**Cartes concernées :** '+[...maps].sort().join(', ')+'\n**Version publiée :** '+String(file.displayName||file.fileName).slice(0,300)+'\n**Date :** <t:'+Math.floor(Date.parse(file.fileDate)/1000)+':F>\n'+(url?'Consultez les corrections détaillées avec le lien officiel ci-dessus.':'Notes détaillées sur CurseForge.')+'\nPublication disponible ; installation sur Nitrado non confirmée.',...(url?{url}:{}),color:0xf28c28,footer:{text:'CMD EXTINCTION • CurseForge'}}],allowedMentions:{parse:[]}});
+     announced++;
+    }
+    if(!old||Number(file.id)>Number(old.value))await save(key,String(file.id));
+    checked++;
+   }catch(e){failed++;console.warn('ARK mod patch feed',id,e.message);}
+  }
+ };
+ await Promise.all(Array.from({length:Math.min(4,queue.length)},worker));
+ console.log('ARK patch feed checked maps='+mapsRead+' mods='+mods.size+' checked='+checked+' failed='+failed+' announced='+announced+' source='+(apiKey?'official':'public-proxy'));
  }finally{patchFeedBusy=false;}
 }
 
