@@ -331,12 +331,19 @@ async function restartNotice(client){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="510"><rect width="1000" height="510" rx="24" fill="#100b26"/><text x="500" y="58" fill="#ffffff" font-size="35" font-family="sans-serif" font-weight="bold" text-anchor="middle">RESTART DES SERVEURS</text>'+ordered.map((r,i)=>{const y=85+i*122,c=colors[r.map];return '<rect x="30" y="'+y+'" width="940" height="108" rx="15" fill="#1b1436" stroke="'+c+'" stroke-width="3"/><text x="60" y="'+(y+44)+'" fill="'+c+'" font-family="sans-serif" font-size="28" font-weight="bold">'+names[r.map]+'</text><text x="60" y="'+(y+80)+'" fill="#ffffff" font-family="sans-serif" font-size="19">PROCHAIN RESTART DANS</text><text x="930" y="'+(y+75)+'" fill="'+c+'" font-family="monospace" font-size="62" text-anchor="end">'+remaining(r)+'</text>';}).join('')+'<text x="500" y="480" fill="#c6a5ff" font-family="sans-serif" font-size="26" text-anchor="middle">CMD EXTINCTION ARK</text></svg>';
  const background={embeds:[{}]};
  await require('./panel-photo').decorate(ch,'1587453989601943592',background);
- const sharp=require('sharp'),base=background.files[0].attachment;
- const meta=await sharp(base).metadata();
- const overlay='<svg xmlns="http://www.w3.org/2000/svg" width="'+meta.width+'" height="'+meta.height+'" viewBox="0 0 1536 1024" preserveAspectRatio="none">'+ordered.map((r,i)=>{const x=[279,778,1273][i],c=colors[r.map],bg=['#061b09','#200707','#180923'][i];return '<rect x="'+(x-165)+'" y="704" width="330" height="66" rx="8" fill="'+bg+'"/><text x="'+x+'" y="755" text-anchor="middle" fill="'+c+'" font-family="monospace" font-size="58" font-weight="bold">'+remaining(r)+'</text>';}).join('')+'</svg>';
- const png=await sharp(base).composite([{input:Buffer.from(overlay)}]).png().toBuffer();
+ const sharp=require('sharp');
+ const base=await sharp(background.files[0].attachment).resize({width:768,withoutEnlargement:true}).removeAlpha().png().toBuffer();
+ const meta=await sharp(base).metadata(),frames=[];
+ const clock=(r,t)=>{if(!r.next)return '--:--:--';const sec=Math.max(0,Math.ceil((r.next-t)/1000));return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,'0')).join(':');};
+ const frameStart=Date.now();
+ for(let i=0;i<60;i++){
+ const overlay='<svg xmlns="http://www.w3.org/2000/svg" width="'+meta.width+'" height="'+meta.height+'" viewBox="0 0 1536 1024" preserveAspectRatio="none">'+ordered.map((r,j)=>{const x=[279,778,1273][j],c=colors[r.map],bg=['#061b09','#200707','#180923'][j];return '<rect x="'+(x-165)+'" y="704" width="330" height="66" rx="8" fill="'+bg+'"/><text x="'+x+'" y="755" text-anchor="middle" fill="'+c+'" font-family="monospace" font-size="54" font-weight="bold">'+clock(r,frameStart+i*1000)+'</text>';}).join('')+'</svg>';
+ frames.push(await sharp(base).composite([{input:Buffer.from(overlay)}]).removeAlpha().raw().toBuffer());
+ }
+ const gif=await sharp(Buffer.concat(frames),{raw:{width:meta.width,height:meta.height*frames.length,channels:3,pageHeight:meta.height}}).gif({delay:Array(60).fill(1000),loop:1,colours:128,dither:0,effort:1}).toBuffer();
+
  const urgent=ordered.filter(r=>r.next&&r.next-now<=180000&&r.next>now);
- const payload={embeds:[{title:'🔄 PROCHAINS REDÉMARRAGES',description:ordered.map(r=>names[r.map]+' : '+(r.next?'<t:'+Math.floor(r.next/1000)+':R> • <t:'+Math.floor(r.next/1000)+':t>':'Horaire indisponible')).join('\n'),color:urgent.length?0xe74c3c:0x7949dd,image:{url:'attachment://restart.png'},footer:{text:'Planning Nitrado • Actualisation toutes les minutes'}}],files:[{attachment:png,name:'restart.png'}],allowedMentions:{parse:[]}};
+ const payload={embeds:[{title:'🔄 PROCHAINS REDÉMARRAGES',description:ordered.map(r=>names[r.map]+' : '+(r.next?'<t:'+Math.floor(r.next/1000)+':R> • <t:'+Math.floor(r.next/1000)+':t>':'Horaire indisponible')).join('\n'),color:urgent.length?0xe74c3c:0x7949dd,image:{url:'attachment://restart.gif'},footer:{text:'Planning Nitrado • Actualisation toutes les minutes'}}],files:[{attachment:gif,name:'restart.gif'}],allowedMentions:{parse:[]}};
  const key='ark_restart_notice:panel',prior=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
  const existing=prior?await ch.messages.fetch(prior.value).catch(()=>null):null;
  const msg=existing?await existing.edit({...payload,attachments:[]}):await ch.send(payload);
