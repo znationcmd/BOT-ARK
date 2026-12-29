@@ -139,7 +139,7 @@
 //     up to 5000 lines -> OK|<added/changed>|<errors>[|dry] then up to 20 error lines "line <n>: <message>".
 
 const VERSION = "8";   // game protocol version (do not change)
-const BUILD = "8x";   // backend build shown to admins   // version 8r: new table adminshop_sync (migrate() runs once per build)   // 8f: read API + numbers/maps in announcements (game protocol unchanged)
+const BUILD = "9c";   // backend build shown to admins   // version 8r: new table adminshop_sync (migrate() runs once per build)   // 8f: read API + numbers/maps in announcements (game protocol unchanged)
 const AUCTION_HOURS = [6, 12, 24, 72, 168];
 const WANT_DAYS = 14;            // buy requests run out after this (coins back to the mailbox)
 const WANT_MAX = 20;             // open buy requests per player
@@ -210,6 +210,7 @@ const NEW_TABLES = [
   "CREATE INDEX IF NOT EXISTS idx_requests_created ON requests(created)",   // version 8x: the clean-up read the whole table (~30 million rows a day)
   "CREATE TABLE IF NOT EXISTS online (player TEXT PRIMARY KEY, server TEXT NOT NULL DEFAULT '', seen INTEGER NOT NULL DEFAULT 0)",
   "CREATE TABLE IF NOT EXISTS cooldowns (player TEXT NOT NULL, cd_key TEXT NOT NULL, free_at INTEGER NOT NULL, PRIMARY KEY(player, cd_key))",
+  "CREATE TABLE IF NOT EXISTS contract_claims (contract TEXT PRIMARY KEY, player TEXT NOT NULL, player_name TEXT NOT NULL DEFAULT '', server TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0)",   // version 9a
   "CREATE TABLE IF NOT EXISTS server_cfg (server TEXT PRIMARY KEY, cfg_version INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)",   // version 8t
   "CREATE TABLE IF NOT EXISTS adminshop_cat (descr TEXT PRIMARY KEY, category TEXT NOT NULL, created INTEGER NOT NULL DEFAULT 0)",   // version 8s
   "CREATE TABLE IF NOT EXISTS adminshop (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', descr TEXT NOT NULL, price REAL NOT NULL DEFAULT 0, cooldown_min INTEGER NOT NULL DEFAULT 0, cd_key TEXT NOT NULL DEFAULT '', server TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL)",
@@ -391,8 +392,6 @@ function fields(text, n) {
 
 // version 8p: short cache inside one worker instance (heartbeats of many players read the same rows)
 const CACHE = new Map();
-// Bounded aggregate diagnostics only; never log player IDs, raw game messages, keys or config payloads.
-const COIN_HEARTBEAT_DIAG = new Map();
 async function zwischen(k, sek, f) {
   const c = CACHE.get(k), jetzt = Date.now();
   if (c && jetzt - c.t < sek * 1000) return c.v;
@@ -1003,7 +1002,8 @@ function rconKlasse(x) {
   if (!k.startsWith("/") || /[|~@\s]/.test(k)) return "";
   if (!k.includes(".")) k += "." + k.split("/").pop();
   return k.endsWith("_C") ? k : k + "_C";
-}function rconName(k) {
+}
+function rconName(k) {
   const n = k.split(".").pop().replace(/_C$/, "").replace(/^PrimalItem[A-Za-z]*?_/, "").replace(/_Character_BP.*$/i, "").replace(/_/g, " ").trim();
   return n || "Item";
 }
@@ -1081,7 +1081,9 @@ async function rconAdminShopDb(env, w, dry, t) {
 }
 // version 8s: own categories for admin shop items (Discord /shop, read API, bots) - kept in table adminshop_cat (by item definition),
 // so saving the settings in the game never loses them. ShopAdminShop category <nr> <name> | category <nr> none | categories | add ... category=<name>
-const AS_KAT_STD = (def) => ({ D: "Dinos", I: "Items", S: "Items" }[String(def).split("|")[0]] || "");
+// version 8z: field 14 of the definition "1" = the item is delivered as a blueprint (field 13 = quality 0-5)
+const asIstBp = (def) => String(def).split("|")[14] === "1";
+const AS_KAT_STD = (def) => asIstBp(def) ? "Blueprints" : ({ D: "Dinos", I: "Items", S: "Items" }[String(def).split("|")[0]] || "");
 const asKatName = (x) => clean(String(x || "").replace(/_/g, " ")).trim().slice(0, 30);
 async function asKatSetzen(env, def, kat, t) {
   if (!kat) {
@@ -1094,7 +1096,9 @@ async function asKatSetzen(env, def, kat, t) {
 }
 async function rconAdminShop(env, w0, dry, t) {
   const katWort = w0.find((x) => /^(category|cat)=/i.test(x));
-  const w = w0.filter((x) => x !== katWort);
+  // version 8z: type=blueprint quality=<0-5|name> damage= durability= armor= cold= heat= (only for "add")
+  const OPT = /^(type|quality|damage|durability|armor|cold|heat)=(.*)$/i, opt = {};
+  const w = w0.filter((x) => { const m = x !== katWort && String(w0[0]).toLowerCase() === "add" && OPT.exec(x); if (m) opt[m[1].toLowerCase()] = m[2]; return x !== katWort && !m; });
   const katNeu = katWort ? asKatName(katWort.split("=").slice(1).join("=")) : "";
   if (katWort && !katNeu) return "ERR|Please give a category name, e.g. category=Chibis (use _ for spaces: category=Boss_packs)";
   const art = String(w[0] || "list").toLowerCase();
@@ -1145,6 +1149,22 @@ async function rconAdminShop(env, w0, dry, t) {
       const menge = Math.min(Math.max(Math.floor(num(w[3], 1)), 1), 10000), lim = Math.max(Math.floor(num(w[4], 0)), 0);
       name = clean(w.slice(5).join(" ")) || `${rconName(k)} x${menge}`;
       def = ["S", k, menge, "100", "0", "0", "", "", "", "", "", name, "0"].join("|");
+      if (Object.keys(opt).length) {   // version 8z: gear with quality / values, or its blueprint
+        const typ = String(opt.type || "item").toLowerCase();
+        if (!["item", "blueprint", "bp"].includes(typ)) return "ERR|type must be item or blueprint";
+        const bp = typ !== "item", q = opt.quality === undefined ? "" : mpQual(opt.quality);
+        if (q !== "" && !(q >= 0)) return "ERR|quality must be 0-5 or primitive, ramshackle, apprentice, journeyman, mastercraft, ascendant.";
+        const werte = [];
+        for (const [f, von] of [["damage", "Damage"], ["durability", "Durability"], ["armor", "Armor"], ["cold", "Cold protection"], ["heat", "Heat protection"]]) {
+          const v = opt[f] === undefined ? "" : num(opt[f], NaN);
+          if (v !== "" && !(v > 0 && v <= 1000000)) return `ERR|${f} must be a number above 0`;
+          werte.push([v, von, f === "damage" ? "%" : ""]);
+        }
+        const zus = [...(q !== "" ? [WANT_Q[q]] : []), ...werte.filter((x) => x[0] !== "").map((x) => `${x[1]} ${x[0]}${x[2]}`)].join(", ");
+        const nm = clean(w.slice(5).join(" ")) || rconName(k);
+        name = `${bp && !/blueprint/i.test(nm) ? "[Blueprint] " : ""}${nm}${zus ? " - " + zus : ""} x${menge}`;
+        def = ["I", k, menge, "1", "0", "0", ...werte.map((x) => x[0]), name, "0", q, bp ? "1" : "0"].join("|");
+      }
       const neu = [...zeilen, `A|${round2(preis)}|${name}|${def}`, ...(lim > 0 ? [`X|${def}~~${lim}`] : [])];
       const r = await speichern(neu, `add "${name}" for ${round2(preis)} coins${lim > 0 ? `, limit ${lim}/week` : ""} as #${waren.length + 1}${katNeu ? ` in the category ${katNeu}` : ""}`);
       if (katNeu && !dry && r.startsWith("OK|")) await asKatSetzen(env, def, katNeu, t);
@@ -1154,7 +1174,7 @@ async function rconAdminShop(env, w0, dry, t) {
     if (katNeu && !dry && r.startsWith("OK|")) await asKatSetzen(env, def, katNeu, t);
     return r;
   }
-  if (!["price", "stock", "remove"].includes(art)) return "ERR|Use: ShopAdminShop list | add <Blueprint> <price> [quantity] [weekly limit] [name] [category=<name>] | adddino <Blueprint> <price> <level> [name] [category=<name>] | price <nr> <price> | stock <nr> <limit> | category <nr> <name or none> | categories | remove <nr> | db list | db remove <id> (rows the maps sent; version 8r)";
+  if (!["price", "stock", "remove"].includes(art)) return "ERR|Use: ShopAdminShop list | add <Blueprint> <price> [quantity] [weekly limit] [name] [category=<name>] [type=blueprint] [quality=<0-5>] [damage= durability= armor= cold= heat=] | adddino <Blueprint> <price> <level> [name] [category=<name>] | price <nr> <price> | stock <nr> <limit> | category <nr> <name or none> | categories | remove <nr> | db list | db remove <id> (rows the maps sent; version 8r)";
   if (!ware) return `ERR|There is no admin shop item #${clean(w[1] || "")} (1 to ${waren.length}) - see ShopAdminShop list.`;
   if (art === "price") {
     const preis = num(w[2], NaN);
@@ -1173,6 +1193,58 @@ async function rconAdminShop(env, w0, dry, t) {
   return speichern(neu, `remove #${nr} ${ware.name} from the admin shop`);
 }
 
+// version 9c: contract type "craft" (target = item class); 10th and 11th field of a V line = shown name and class path of the target (kept as they are)
+// version 9b: contract that only the first player of the cluster gets (item_name = contract id). The winner gets the coins into the
+// mailbox and the contract disappears from the cluster settings (every map takes that over); later players only get a notice.
+async function auftragErster(env, id, player, pname, coinsSpiel, t) {
+  id = clean(id);
+  if (!id || !player) return err("FORMAT", "Expected the contract id");
+  const r = await env.DB.prepare("INSERT INTO contract_claims(contract,player,player_name,created) VALUES(?,?,?,?) ON CONFLICT(contract) DO NOTHING").bind(id, player, clean(pname), t).run();
+  const zeilen = await cfgZeilen(env), z = zeilen.find((x) => x.startsWith(`V|${id}|`)), f = z ? z.split("|") : [];
+  if (r.meta.changes === 1) {
+    const coins = round2(z ? num(f[5]) : Math.min(Math.max(coinsSpiel, 0), 1000000)), name = clean(f[7] || "Contract");
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO mailbox(player,type,amount,item_name,note,created) VALUES(?, 'coins', ?, 'coins', ?, ?)").bind(player, coins, `Contract "${name}" - you were the first`, t),
+      notiz(env, player, `You were the first to finish the contract "${name}"! ${coins} coins are in your mailbox.`, t)]);
+    if (z) await cfgSpeichern(env, zeilen.filter((x) => x !== z), t);
+    return ok("WON", coins);
+  }
+  const c = await env.DB.prepare("SELECT player, player_name FROM contract_claims WHERE contract=?").bind(id).first();
+  if (c && c.player !== player) await env.DB.prepare("INSERT INTO notices(player,text,created) VALUES(?,?,?)").bind(player, `${clean(c.player_name) || "Another player"} finished this contract before you - only the first player gets the reward.`, t).run();
+  return err("TAKEN", "Another player finished this contract first");
+}
+// ---- version 9a: contracts for the whole cluster. Settings lines "V|<id>|<type>|<target>|<amount>|<reward>|<daily 1/0>|<name>|<min level>|<only one 1/0>", "VD|<daily per player>"
+const VT_TYP = ["hunt", "tame", "gather", "loot", "travel", "craft"];
+const VT_HILFE = "Use: ShopContract list | add <name>;<hunt|tame|gather|loot|travel|craft>;<target or any, for loot: white|green|blue|purple|yellow|red>;<amount>;<reward coins>;<daily|once|first>[;<min level>] | remove <nr> | daily <number per player, 0 = all>";
+async function rconAuftrag(env, text, dry, t) {
+  const roh = String(text || "").trim(), art = (roh.split(/\s+/)[0] || "list").toLowerCase(), rest = roh.slice(art.length).trim();
+  const zeilen = await cfgZeilen(env);
+  if (!zeilen.some((z) => z.startsWith("M|"))) return KEINE_CFG;
+  const liste = zeilen.filter((z) => z.startsWith("V|")).map((z) => { const f = z.split("|"); return { z, id: f[1], typ: f[2], ziel: f[3], n: num(f[4]), coins: num(f[5]), tag: f[6] === "1", name: f[7] || "?", lvl: num(f[8]), einer: f[9] === "1" }; })
+    .sort((a, b) => Number(a.tag) - Number(b.tag));   // once first, then daily
+  const zeig = (x) => `${x.name} (${x.typ} ${x.ziel || "any"}${x.lvl > 1 ? " level " + x.lvl + "+" : ""} x${x.n}, ${round2(x.coins)} coins, ${x.einer ? "only the first player" : x.tag ? "daily" : "once per player"})`;
+  if (art === "list") return liste.length ? "OK|" + liste.map((x, i) => `#${i + 1} ${zeig(x)}`).join(" / ") : "OK|There are no contracts yet.";
+  if (art === "daily") {
+    const n = Math.floor(num(rest, NaN)); if (!(n >= 0 && n <= 100)) return "ERR|" + VT_HILFE;
+    return cfgAendern(env, [...zeilen.filter((z) => !z.startsWith("VD|")), "VD|" + n], dry, n ? `give every player ${n} random daily contracts per day` : "show all daily contracts to every player", t);
+  }
+  if (art === "remove") {
+    const x = liste[Math.floor(num(rest, 0)) - 1]; if (!x) return `ERR|There is no contract #${clean(rest)} (1 to ${liste.length}) - see ShopContract list.`;
+    return cfgAendern(env, zeilen.filter((z) => z !== x.z), dry, `remove the contract ${zeig(x)}`, t);
+  }
+  if (art === "add") {
+    const f = rest.split(";").map((x) => clean(x).trim());
+    const [name, typ0, ziel0, n0, c0, wie0, l0 = "0"] = f, typ = String(typ0 || "").toLowerCase(), wie = String(wie0 || "").toLowerCase();
+    const n = Math.floor(num(n0, NaN)), coins = num(c0, NaN), lvl = Math.floor(num(l0 || 0, NaN));
+    if (f.length < 6 || !name || !VT_TYP.includes(typ) || !(n >= 1) || !(coins >= 0) || !["daily", "once", "first", "1", "0"].includes(wie) || !(lvl >= 0)) return "ERR|" + VT_HILFE;
+    if (lvl > 1 && !["hunt", "tame"].includes(typ)) return "ERR|A minimum level only works with hunt and tame.";
+    const ziel = ["any", "*", ""].includes(String(ziel0).toLowerCase()) ? "any" : ziel0;
+    const x = { name, typ, ziel, n, coins: round2(coins), tag: wie === "daily" || wie === "1", lvl, einer: wie === "first" };
+    if (!zeilen.some((z) => z.startsWith("VD|"))) zeilen.push("VD|0");   // the maps only take contracts over when this line exists
+    return cfgAendern(env, [...zeilen, `V|${t}-${zufall(100000)}|${typ}|${ziel}|${n}|${x.coins}|${x.tag ? 1 : 0}|${name}|${lvl}|${x.einer ? 1 : 0}`], dry, `add the contract ${zeig(x)}`, t);
+  }
+  return "ERR|" + VT_HILFE;
+}
 // ---- version 8h: more console/RCON commands
 async function cfgZeilen(env) {
   const c = await env.DB.prepare("SELECT data FROM cluster_cfg WHERE id=1").first();
@@ -1376,11 +1448,28 @@ async function rconAbbrechen(env, auktion, w, dry, t) {
   return `OK|${txt.charAt(0).toUpperCase() + txt.slice(1)}${grund ? " - reason: " + grund : ""}.`;
 }
 // version 8o: minimum prices for offers and auctions (switch, default off)
-const MP_KAT = ["Resources", "Weapons", "Armor", "Saddles", "Blueprints", "Dinos", "Skins", "Consumables", "Ammo", "Structures", "Artifacts & Trophies", "Other"];
+// version 9a: blueprints also per category ("Blueprints: Weapons"; without its own price the general "Blueprints" price counts)
+const MP_KAT = ["Resources", "Weapons", "Armor", "Saddles", "Blueprints", "Dinos", "Skins", "Consumables", "Ammo", "Structures", "Artifacts & Trophies", "Other",
+  "Blueprints: Weapons", "Blueprints: Armor", "Blueprints: Saddles", "Blueprints: Structures", "Blueprints: Consumables", "Blueprints: Ammo", "Blueprints: Other"];
 const MP_QUAL = ["primitive", "ramshackle", "apprentice", "journeyman", "mastercraft", "ascendant"];
-const mpKat = (x) => { const v = String(x || "").toLowerCase().replace(/[^a-z]/g, "");
-  return MP_KAT.find((k) => { const kk = k.toLowerCase().replace(/[^a-z]/g, ""); return kk === v || kk.startsWith(v) && v.length >= 3 || kk === v + "s"; }) || ""; };
-const mpQual = (x) => { const v = String(x ?? "").toLowerCase(); if (/^[0-5]$/.test(v)) return num(v); const i = MP_QUAL.indexOf(v); return i; };
+// version 9a: the admin panel sends the words of the player's language (e.g. "Waffen", "(Überragend)") - understand them too
+const mpNorm = (x) => String(x ?? "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+const MP_KAT_FREMD = { ressourcen: "Resources", ressources: "Resources", recursos: "Resources", waffen: "Weapons", armes: "Weapons", armas: "Weapons",
+  ruestung: "Armor", ruestungen: "Armor", armure: "Armor", armadura: "Armor", saettel: "Saddles", selles: "Saddles", sillas: "Saddles",
+  bauplaene: "Blueprints", bauplan: "Blueprints", plans: "Blueprints", planos: "Blueprints", kreaturen: "Dinos", verbrauchsgueter: "Consumables",
+  consommables: "Consumables", consumibles: "Consumables", munition: "Ammo", munitions: "Ammo", municion: "Ammo", strukturen: "Structures",
+  estructuras: "Structures", artefaktetrophaeen: "Artifacts & Trophies", artefactstrophees: "Artifacts & Trophies", artefactosytrofeos: "Artifacts & Trophies",
+  aspectos: "Skins", sonstiges: "Other", autres: "Other", otros: "Other" };
+const MP_QUAL_FREMD = { primitiv: 0, primitif: 0, primitivo: 0, klapprig: 1, behelfsmaessig: 1, delabre: 1, destartalado: 1, lehrling: 2, apprenti: 2, aprendiz: 2,
+  geselle: 3, compagnon: 3, oficial: 3, meisterhaft: 4, meisterwerk: 4, meister: 4, maitre: 4, chefdoeuvre: 4, maestro: 4, ueberragend: 5, aufgestiegen: 5, ascendent: 5, ascendente: 5 };
+const mpKat = (x) => { const v = mpNorm(x);
+  if (!v) return "";
+  for (const bp of ["blueprints", "blueprint", "bauplaene", "bauplan"]) if (v.startsWith(bp) && v.length > bp.length) {
+    const rest = v.slice(bp.length), u = rest.length >= 3 ? mpKat(rest) : "";
+    if (u) return MP_KAT.find((k) => k === "Blueprints: " + u) || "Blueprints: Other"; }
+  return MP_KAT_FREMD[v] || MP_KAT.find((k) => { const kk = mpNorm(k); return kk === v || kk.startsWith(v) && v.length >= 3 || kk === v + "s"; }) || ""; };
+const mpQual = (x) => { const v = mpNorm(x); if (/^[0-5]$/.test(v)) return num(v); const i = MP_QUAL.indexOf(v); return i >= 0 ? i : (MP_QUAL_FREMD[v] ?? -1); };
 // version 8s: more rule kinds. Keys: global | cat|<Category>[|q<0-5>] | bp|<item Blueprint>[|q<0-5>] (per piece, quality = item tier)
 //   | dino|<creature Blueprint> (coins per level) | dinoflat|<creature Blueprint> (coins for any level)
 //   | dinolvl|<creature Blueprint or *>|<from level> (coins from this level on; * = every creature) | adminshop (percent of the admin shop price)
@@ -1403,6 +1492,7 @@ async function mpLesen(env) {
   const r = (await env.DB.prepare("SELECT k, coins, name FROM minprice ORDER BY k").all()).results;
   const regeln = new Map(r.map((x) => [x.k, num(x.coins)]));
   const as = new Map();   // class -> lowest admin shop price per piece (only read when the % rule exists)
+  const asBp = new Map();   // version 8z: the same for blueprints - a blueprint is only compared with the blueprint's own price
   if (regeln.has("adminshop")) {
     const c = await env.DB.prepare("SELECT data FROM cluster_cfg WHERE id=1").first();
     for (const z of String((c && c.data) || "").split("\n")) {
@@ -1410,10 +1500,11 @@ async function mpLesen(env) {
       const f = z.split("|"), d = f.slice(3);
       if (d[0] === "P" || !String(d[1] || "").startsWith("/")) continue;   // not supply packs
       const stk = round2(num(f[1]) / Math.max(1, d[0] === "D" ? 1 : num(d[2], 1)));
-      if (!as.has(d[1]) || stk < as.get(d[1])) as.set(d[1], stk);
+      const ziel = d[14] === "1" ? asBp : as;
+      if (!ziel.has(d[1]) || stk < ziel.get(d[1])) ziel.set(d[1], stk);
     }
   }
-  return { an: !!(an && an.v === "1"), bpAus: !!(bpv && bpv.v === "0"), regeln, liste: r, as };
+  return { an: !!(an && an.v === "1"), bpAus: !!(bpv && bpv.v === "0"), regeln, liste: r, as, asBp };
 }
 // needed coins for a listing; tokens = 14th field split by "," (class paths, Q<n>, BP, L<n>)
 function mpPruefen(R, kind, cat, iname, iinfo, qty, price, tokens) {
@@ -1421,7 +1512,11 @@ function mpPruefen(R, kind, cat, iname, iinfo, qty, price, tokens) {
   const q = (tokens.find((x) => /^Q[0-5]$/.test(x)) || "").slice(1);
   const bp = tokens.includes("BP");
   let lvl = num((tokens.find((x) => /^L\d+$/.test(x)) || "").slice(1), 0);
-  const kat = bp ? "Blueprints" : (mpKat(cat) || clean(cat));
+  let kat = bp ? "Blueprints" : (mpKat(cat) || clean(cat));
+  if (bp) {   // version 9a: price of this kind of blueprint first, otherwise the general blueprint price
+    const u = mpKat("Blueprints " + clean(cat)) || "Blueprints: Other";
+    if (R.regeln.has("cat|" + u) || q !== "" && R.regeln.has(`cat|${u}|q${q}`)) kat = u;
+  }
   const hat = (k) => R.regeln.has(k), wert = (k) => R.regeln.get(k) || 0;
   const pdino = pfade.find((x) => hat("dino|" + x) || hat("dinoflat|" + x) || [...R.regeln.keys()].some((k) => k.startsWith(`dinolvl|${x}|`))) || "";
   const istDino = kat === "Dinos" || !!pdino;
@@ -1458,9 +1553,9 @@ function mpPruefen(R, kind, cat, iname, iinfo, qty, price, tokens) {
     }
   }
   const proc = wert("adminshop");   // version 8s: % of the admin shop price (per piece / per creature)
-  if (proc > 0) {
-    const pa = pfade.find((x) => R.as.has(x));
-    if (pa) nimm(round2(R.as.get(pa) * proc / 100), `${round2(proc)}% of the admin shop price of ${rconName(pa)}`);
+  if (proc > 0) {   // version 8y/8z: finished items against the finished item's price, blueprints only against the blueprint's price
+    const pr = bp ? R.asBp : R.as, pa = pfade.find((x) => pr.has(x));
+    if (pa) nimm(round2(pr.get(pa) * proc / 100), `${round2(proc)}% of the admin shop price of ${rconName(pa)}`);
   }
   const g = wert("global");
   const proStk = kind === "shopunit";
@@ -1519,7 +1614,12 @@ async function rconMindest(env, w, dry, t) {
   }
   if (art === "set" || ((art === "remove" || art === "delete") && w[1] && !["global", "category", "cat", "dino", "dinoflat", "dinolevel", "dinolvl", "adminshop"].includes(String(w[1]).toLowerCase()) && !String(w[1]).startsWith("/"))) {
     // admin panel: set <global|category|Blueprint> [quality] <coins>  /  remove <category> [quality]
-    const x = w.slice(1), was = String(x[0] || "");
+    let x = w.slice(1);
+    if (x.length > 2 && !String(x[0]).startsWith("/")) {   // version 9a: category of several words, e.g. "Blueprints: Weapons" or "Artefakte & Trophäen"
+      const ende = art === "set" ? x.length - 1 : x.length;
+      for (let i = ende; i >= 2; i--) if (mpKat(x.slice(0, i).join(" "))) { x = [mpKat(x.slice(0, i).join(" ")).replace(/[ :&]+/g, "_"), ...x.slice(i)]; break; }
+    }
+    const was = String(x[0] || "");
     if (!was) return MP_HILFE;
     const coins = art === "set" ? x[x.length - 1] : undefined;
     const q = art === "set" ? (x.length >= 3 ? x[1] : undefined) : x[1];
@@ -1856,13 +1956,15 @@ async function rconBefehl(env, wer, text, t) {
     antwort = await rconAbbrechen(env, befehl === "shopauction", a.slice(1), dry, t);
   } else if (befehl === "shopmarket") {
     antwort = await rconSperre(env, a.slice(1), dry, wer, t);
+  } else if (befehl === "shopcontract" || befehl === "shopcontracts") {   // version 9a
+    antwort = await rconAuftrag(env, a.slice(1).join(" "), dry, t);
   } else if (befehl === "shopwant") {   // version 8u
     antwort = await rconGesuch(env, a.slice(1), dry, t);
   } else if (befehl === "shoplink") {
     antwort = await rconLink(env, a.slice(1), dry);
   } else if (befehl === "shopmail") {
     antwort = await rconPost(env, a.slice(1), dry, t);
-  } else antwort = "ERR|Unknown command. Use ShopStatus, ShopCoins, ShopAdminShop, ShopSettings, ShopWheel, ShopLottery, ShopOffer, ShopAuction, ShopMarket, ShopWant, ShopLink or ShopMail (extra: id=<order id>, dry=1). Admin shop rows per map: ShopAdminShop db servers | db list [map] | db remove <id>. Trading for a player: ShopMarket buy <player> <nr> [qty], ShopAuction bid <player> <nr> <coins> | buynow <player> <nr>, ShopAdminShop buy <player> <nr> [qty], ShopLottery buy <player> <tickets>.";
+  } else antwort = "ERR|Unknown command. Use ShopStatus, ShopCoins, ShopAdminShop, ShopSettings, ShopWheel, ShopLottery, ShopOffer, ShopAuction, ShopMarket, ShopWant, ShopContract, ShopLink or ShopMail (extra: id=<order id>, dry=1). Admin shop rows per map: ShopAdminShop db servers | db list [map] | db remove <id>. Trading for a player: ShopMarket buy <player> <nr> [qty], ShopAuction bid <player> <nr> <coins> | buynow <player> <nr>, ShopAdminShop buy <player> <nr> [qty], ShopLottery buy <player> <tickets>.";
   antwort = antwort.replace(/\n+/g, " / ");
   if (rid && !dry && antwort.startsWith("OK|")) await remember(env, rid, new Response(antwort));
   await env.DB.prepare("INSERT INTO rcon_log(order_id,sender,command,answer,created) VALUES(?,?,?,?,?)")
@@ -2002,7 +2104,8 @@ async function handle(req, env) {
       const r = await env.DB.prepare(`SELECT ${LISTING_SEL} FROM listings WHERE status='open' AND seller=? ORDER BY id`)
         .bind(q.get("player") || "").all();
       return rows(await mitStats(env, r.results, t), [...LISTING_COLS, ...STATS_COLS, "buy_now", "item_cls"]);
-    }    if (path === "/history") {   // version 5: a player's trades of the last <days> days (default 30), newest first
+    }
+    if (path === "/history") {   // version 5: a player's trades of the last <days> days (default 30), newest first
       const p = q.get("player") || "", days = Math.min(Math.max(num(q.get("days"), 30), 1), 90);
       const r = await env.DB.prepare("SELECT * FROM trades WHERE (buyer=? OR seller=?) AND created>? ORDER BY id DESC LIMIT 200")
         .bind(p, p, t - days * 86400).all();
@@ -2020,6 +2123,28 @@ async function handle(req, env) {
       ].sort((a, b) => b.created - a.created).slice(0, lim);
       if (q.get("fmt") === "market") return rows(alle.map((x, i) => ({ id: i + 1, kind: "log", seller_name: zeit(x.created), server: "cluster market", item_name: x.text, item_info: "", qty: 1, price: "", price_item: "x; " })), MARKT_COLS());
       return rows(alle, ["created", "text"]);
+    }
+    if (path === "/minprice/list") {   // version 9a: overview for admins (market window): every rule, then the admin shop items with their lowest price
+      const R = await mpLesen(env), z = [];
+      const zeile = (name, info, preis, einheit) => z.push({ id: z.length + 1, kind: "log", seller_name: R.an ? "Minimum prices ON" : "Minimum prices OFF", server: einheit, item_name: name, item_info: info, qty: 1, price: preis });
+      const einzel = (x) => /^(bp|dino|dinoflat)\|/.test(x.k) || x.k.startsWith("dinolvl|/");   // general rules first, then the admin shop items, then single items/creatures
+      const regel = (x) => {
+        const f = x.k.split("|"), pfad = ["bp", "dino", "dinoflat"].includes(f[0]) || (f[0] === "dinolvl" && f[1] !== "*") ? f[1] : "";
+        zeile(mpText(x.k), pfad || "Rule for " + mpText(x.k), round2(x.coins), ["dino"].includes(f[0]) || x.k.startsWith("cat|Dinos") ? "per level" : "coins");
+      };
+      for (const x of R.liste) if (x.k !== "adminshop" && !einzel(x)) regel(x);
+      const proz = R.regeln.get("adminshop") || 0;
+      if (proz > 0) {
+        zeile(`Admin shop items: ${round2(proz)}%`, "Everything that is in the admin shop costs at least this % of its price there", 0, "percent rule");
+        for (const [m, zus] of [[R.as, ""], [R.asBp, "[Blueprint] "]]) for (const [k, p] of m) zeile(zus + rconName(k), `Admin shop: ${round2(p)} each - ${round2(proz)}%`, round2(p * proz / 100), "per piece");
+      }
+      for (const x of R.liste) if (einzel(x)) regel(x);
+      const such = String(q.get("q") || "").toLowerCase();
+      return rows((such ? z.filter((x) => x.item_name.toLowerCase().includes(such)) : z).slice(0, 1500), LISTING_COLS);
+    }
+    if (path === "/contract/taken") {   // version 9a: contracts only one player can finish that are already gone
+      const r = await env.DB.prepare("SELECT contract, player_name, created FROM contract_claims ORDER BY created DESC LIMIT 300").all();
+      return rows(r.results, ["contract", "player_name", "created"]);
     }
     if (path === "/adminshop/servers") {   // version 5: maps with an admin shop list (for "copy from map")
       const r = await env.DB.prepare(`SELECT server, COUNT(*) AS n FROM adminshop WHERE active=1 AND server<>'' AND ${AS_FRISCH_SQL} GROUP BY server ORDER BY server`)
@@ -2183,14 +2308,22 @@ async function handle(req, env) {
       if (buyNow > 0 && buyNow <= num(price)) return err("BUYNOW", "The buy now price must be higher than the minimum bid");
       if (buyNow > 0 && pitem && Math.floor(buyNow) !== buyNow) return err("BUYNOW", "Item prices must be whole numbers");
     }
+    // version 8y: a blueprint must not look like the finished item - mark the name, and show the quality tier.
+    // The game already sends "Q<n>" and "BP" in the 14th field, so older mod versions get this too.
+    const mk = classes.split(",").map((c) => c.trim());
+    const istBp = mk.includes("BP");
+    const qStufe = (mk.find((x) => /^Q[0-5]$/.test(x)) || "").slice(1);
+    const name = istBp && !/blueprint/i.test(iname) ? "[Blueprint] " + iname : iname;
+    const zeigeQ = qStufe !== "" && (istBp || ["Weapons", "Armor", "Saddles"].includes(cat));
+    const info = (istBp ? "BLUEPRINT - not the finished item  -  " : "") + (zeigeQ ? `Quality ${WANT_Q[num(qStufe)]}  -  ` : "") + iinfo;
     const r = await env.DB.prepare(
       "INSERT INTO listings(kind,seller,seller_name,server,category,item_name,item_info,item_blob,qty,price,price_item,ends_at,created,per_unit,buy_now,item_cls) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-      .bind(perUnit ? "shop" : kind, seller, clean(sname), clean(server), clean(cat), clean(iname), clean(iinfo), blob,
+      .bind(perUnit ? "shop" : kind, seller, clean(sname), clean(server), clean(cat), clean(name), clean(info), blob,
         Math.max(1, num(qty, 1)), num(price), clean(pitem), ends, t, perUnit, buyNow, clean(cls[0] || "")).run();
     const cur = pitem ? DC(String(pitem).split(";")[1] || "items") : "coins";
     const lid = r.meta.last_row_id;
-    if (kind === "auction") ansage(env, "new_auction", `🔨 **Nouvelle enchère n°${lid}** sur ${DC(server)}: **${DC(iname)}** par ${DC(sname)} - mise minimale ${num(price)} ${cur}${buyNow > 0 ? `, achat immédiat ${buyNow} ${cur}` : ""}, fin <t:${ends}:R>${pitem ? "" : ` - enchérir avec \`/bid ${lid} <montant>\``}`, server);
-    else ansage(env, "new_offer", `🛒 **Nouvelle offre n°${lid}** sur ${DC(server)}: **${DC(iname)}** x${Math.max(1, num(qty, 1))} pour ${num(price)} ${cur}${perUnit ? " par unité" : ""} par ${DC(sname)}${pitem ? "" : ` - acheter avec \`/buyoffer ${lid}\``}`, server);
+    if (kind === "auction") ansage(env, "new_auction", `🔨 **New auction #${lid}** on ${DC(server)}: **${DC(name)}** by ${DC(sname)} - minimum bid ${num(price)} ${cur}${buyNow > 0 ? `, buy now ${buyNow} ${cur}` : ""}, ends <t:${ends}:R>${pitem ? "" : ` - bid with \`/bid ${lid} <amount>\``}`, server);
+    else ansage(env, "new_offer", `🛒 **New offer #${lid}** on ${DC(server)}: **${DC(name)}** x${Math.max(1, num(qty, 1))} for ${num(price)} ${cur}${perUnit ? " each" : ""} by ${DC(sname)}${pitem ? "" : ` - buy with \`/buyoffer ${lid}\``}`, server);
     return remember(env, rid, ok(r.meta.last_row_id));
   }
 
@@ -2436,7 +2569,6 @@ async function handle(req, env) {
     const [player, name, delta, reason, rid, cdKey = "", cdFree = ""] = f;
     const old = await remembered(env, rid); if (old) return old;
     const d = round2(num(delta));
-    console.log("[COINS_DELTA_IN]", JSON.stringify({player:String(player).slice(0,8), delta:d, reason:clean(reason).slice(0,50)}));
     // version 8p: one batch (one transaction): booking + ledger + wait time + request_id -> never twice, never half
     const r_ = rid || ("auto-" + t + "-" + zufall(1000000000));
     // version 8r: a negative delta must never bring the balance below 0. Chain inside ONE batch (changes() = rows of the
@@ -2506,19 +2638,6 @@ async function handle(req, env) {
       await env.DB.batch(ids.map((p) => env.DB.prepare("INSERT INTO online(player,server,seen) VALUES(?,?,?) ON CONFLICT(player) DO UPDATE SET server=excluded.server, seen=excluded.seen")
         .bind(p, clean(server), t)));
     }
-    // Observe the actual mod protocol and reward settings without modifying balances or configuration.
-    const diagKey=clean(server).slice(0,100);
-    if (t-(COIN_HEARTBEAT_DIAG.get(diagKey)||0)>=120) {
-      if(COIN_HEARTBEAT_DIAG.size>=100&&!COIN_HEARTBEAT_DIAG.has(diagKey))COIN_HEARTBEAT_DIAG.clear();
-      COIN_HEARTBEAT_DIAG.set(diagKey,t);
-      try {
-        const c=await env.DB.prepare("SELECT version,data FROM cluster_cfg WHERE id=1").first();
-        const l=String(c?.data||"").split("\n").find(x=>x.startsWith("L|"))?.split("|")||[];
-        const stats=ids.length?await env.DB.prepare(`SELECT count(*) AS accounts, COALESCE(SUM(CASE WHEN coins>0 THEN 1 ELSE 0 END),0) AS positive FROM accounts WHERE player IN (${ids.map(()=>"?").join(",")})`).bind(...ids).first():{accounts:0,positive:0};
-        const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM ledger WHERE source='game' AND created>=?").bind(t-3600).first();
-        console.log("[COINS_HEARTBEAT]",JSON.stringify({server:diagKey,players:ids.length,accounts:Number(stats.accounts),positive:Number(stats.positive),hasSettingsField:cfgIhr!=="",gameSettingsVersion:cfgIhr===""?null:num(cfgIhr),backendSettingsVersion:c?.version??null,startCoins:l.length>=7?num(l[6]):null,dailyCoins:l.length>=2?num(l[1]):null,playtimeCoins:l.length>=6?num(l[5]):null,bookingsLastHour:Number(recent.n)}));
-      } catch(e) { console.log("[COINS_HEARTBEAT] diagnostic unavailable"); }
-    }
     // version 8e: 8th header field = players online in the whole cluster "id^^name^^map" (only for game versions that send field 6)
     if (CACHE.has("onl") && list.split(",").some((x) => x.trim() && !CACHE.get("onl").v.some((y) => y.player === x.trim()))) CACHE.delete("onl");   // a new player came online
     const onl = cfgIhr === "" ? null : await zwischen("onl", 15, async () => (await env.DB.prepare("SELECT o.player, o.server, a.name FROM online o LEFT JOIN accounts a ON a.player=o.player WHERE o.seen>? ORDER BY a.name LIMIT 300")
@@ -2587,8 +2706,9 @@ async function handle(req, env) {
     const f = fields(body, 8);
     if (!f) return err("FORMAT", "Expected kind|player|name|item_name|qty|price|currency|request_id");
     const [kind, player, pname, iname, qty, price, cur, rid] = f;
-    if (!["admin", "wheel", "buyback"].includes(kind)) return err("KIND", "kind must be admin, wheel or buyback");
+    if (!["admin", "wheel", "buyback", "contract"].includes(kind)) return err("KIND", "kind must be admin, wheel, buyback or contract");
     const old = await remembered(env, rid); if (old) return old;
+    if (kind === "contract") return remember(env, rid, await auftragErster(env, iname, player, pname, num(price), t));   // version 9b
     const st = [];
     if (kind === "wheel") {   // version 8p: a spin drawn by /wheel/spin is already in the history -> the game confirms the delivery
       const offen = await env.DB.prepare("SELECT id FROM trades WHERE kind='wheel' AND buyer=? AND item_name=? AND source='game-open' AND created>? ORDER BY id LIMIT 1")
@@ -2673,6 +2793,15 @@ async function handle(req, env) {
   }
 
   // ---------------------------------------------------------------- Discord orders run by the game (player online)
+  if (path === "/contract/claim") {   // version 9a: contract|player|name|server|request_id - the first player on the whole cluster wins
+    const f = body.split("|");
+    if (f.length < 5 || !f[0] || !f[1] || !f[4]) return err("FORMAT", "Expected contract|player|name|server|request_id");
+    const [id, player, name, server] = f;
+    await env.DB.prepare("INSERT INTO contract_claims(contract,player,player_name,server,created) VALUES(?,?,?,?,?) ON CONFLICT(contract) DO NOTHING")
+      .bind(clean(id), player, clean(name), clean(server), t).run();
+    const c = await env.DB.prepare("SELECT player, player_name FROM contract_claims WHERE contract=?").bind(clean(id)).first();
+    return c.player === player ? ok("WON", id) : err("TAKEN", `${c.player_name || "Another player"} finished this contract first`);
+  }
   if (path === "/orders/paid") {
     // the game took the coins (order cost) from the player; now deliver. ERR -> the game refunds the coins.
     const f = fields(body, 2);
@@ -2803,20 +2932,12 @@ async function handle(req, env) {
     const f = fields(body, 2);
     if (!f || !f[0]) return err("FORMAT", "Expected player|name");
     const [player, name] = f;
-    // Keep an unexpired code stable if the game retries the request or the player
-    // clicks Link Discord several times. Never prolong its original lifetime.
-    const active = await env.DB.prepare("SELECT code FROM link_codes WHERE player=? AND expires>? ORDER BY expires DESC LIMIT 1").bind(player, t).first();
-    if (active) return ok(active.code);
-    await env.DB.prepare("DELETE FROM link_codes WHERE expires<=?").bind(t).run();
-    // A collision with another player's valid code must not invalidate that code.
-    for (let attempt=0; attempt<12; attempt++) {
-      let code = "";
-      const z = new Uint32Array(6); crypto.getRandomValues(z);
-      for (const x of z) code += CODE_ZEICHEN[x % CODE_ZEICHEN.length];
-      const result = await env.DB.prepare("INSERT OR IGNORE INTO link_codes(code,player,name,expires) VALUES(?,?,?,?)").bind(code, player, clean(name), t + 600).run();
-      if (result.meta.changes === 1) return ok(code);
-    }
-    return err("BUSY", "Please try linking again", 503);
+    await env.DB.prepare("DELETE FROM link_codes WHERE player=? OR expires<?").bind(player, t).run();
+    let code = "";
+    const z = new Uint32Array(6); crypto.getRandomValues(z);
+    for (const x of z) code += CODE_ZEICHEN[x % CODE_ZEICHEN.length];
+    await env.DB.prepare("INSERT INTO link_codes(code,player,name,expires) VALUES(?,?,?,?)").bind(code, player, clean(name), t + 600).run();
+    return ok(code);
   }
   if (path === "/discord/register") { const r = await discordBefehleEintragen(env, true); console.log("Discord commands (manual): " + r); return ok(clean(r)); }   // version 7 (shop key)
 
@@ -3027,7 +3148,8 @@ async function leseApi(req, env, pfad) {
       bidder AS highest_bidder, bidder_name AS highest_bidder_name, seller, seller_name, server AS map, created, ends_at FROM listings WHERE id=?`).bind(num(q.get("id"), 0)).first();
     return l ? json(l) : json({ error: "no such offer or auction" }, 404);
   }
-  if (was === "rcon") {   // version 8h: results of console/RCON commands right away (the server log can be late)    const id = q.get("id");
+  if (was === "rcon") {   // version 8h: results of console/RCON commands right away (the server log can be late)
+    const id = q.get("id");
     if (id) return json(await alle("SELECT id, order_id, sender, command, answer, created FROM rcon_log WHERE order_id=? ORDER BY id DESC LIMIT 20", String(id).slice(0, 80)));
     return json(await alle("SELECT id, order_id, sender, command, answer, created FROM rcon_log WHERE created>=? ORDER BY id DESC LIMIT ?", num(q.get("since"), t - 86400), lim));
   }
