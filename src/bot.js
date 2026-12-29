@@ -289,7 +289,7 @@ async function monthlyColor(client){
  saved={value:png.toString('base64')};
  console.log('Monthly flag persisted',png.length);
  }
- const revision='flag-embed-v2';
+ const revision='flag-embed-v3';
  const prior=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
  const rev=await db.one('SELECT value FROM ark_system WHERE key=$1',[key+':revision']);
  if(prior&&rev?.value===revision)return;
@@ -304,10 +304,13 @@ async function monthlyColor(client){
  payload.components[0].components.unshift({type:10,content:'@everyone'});
  if(!prior)payload.allowedMentions={parse:['everyone']};
 
- const existing=prior?await channel.messages.fetch(prior.value).catch(()=>null):null;
+ const previous=prior||await db.one("SELECT value FROM ark_system WHERE key='cmd_monthly_color:panel'")||await db.one("SELECT value FROM ark_system WHERE key ~ '^cmd_monthly_color:[0-9]{4}-[0-9]{1,2}$' ORDER BY key DESC LIMIT 1");
+ const existing=previous?await channel.messages.fetch(previous.value).catch(()=>null):null;
+ if(existing)payload.allowedMentions={parse:[]};
  const msg=existing?await existing.edit({...payload,content:null,embeds:[],attachments:[]}):await channel.send(payload);
  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,msg.id]);
  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key+':revision',revision]);
+ await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',['cmd_monthly_color:panel',msg.id]);
  console.log('Monthly flag panel updated',msg.id,revision);
  }finally{monthlyColorBusy=false}
 }
