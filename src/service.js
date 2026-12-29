@@ -90,6 +90,7 @@ async function drawLottery(g,actor){const drawKey=new Date().toISOString().slice
 
 function topText(value,max=120){const s=String(value??'').trim();if(!s||s.length>max||/[\r\n\0]/.test(s))fail('invalidInput',400);return s}
 function topOptional(value,max=500){const s=String(value??'').trim();if(s.length>max||/[\r\n\0]/.test(s))fail('invalidInput',400);return s}
+function topDescription(value){const s=String(value??'').replace(/\r\n?/g,'\n').trim();if(s.length>700||/\0/.test(s))fail('invalidInput',400);return s}
 function topUrl(value){const s=topOptional(value,500);if(s&&!/^https?:\/\//i.test(s))fail('invalidInput',400);return s}
 function officialSource(value){return ['DAYZ GATE','BOT ARK','EXTINCTION ++ RSS','CMD TOP SERVEUR','CMD Top Serveur'].includes(String(value||''))}
 async function topServers(filters={}){
@@ -117,7 +118,7 @@ async function topServerById(id){
  const rows=await topServers({id:String(id),limit:1});return rows[0]||null;
 }
 async function saveTopServer(actor,input){
- const id=topOptional(input.id,80)||crypto.randomUUID(),name=topText(input.name,100),game=topText(input.game,60),map=topOptional(input.map,100),platform=topOptional(input.platform,80),address=topOptional(input.address,200),website=topUrl(input.website),discord=topUrl(input.discord_url),description=topOptional(input.description,700),image=topUrl(input.image_url),source=topOptional(input.source_bot||'CMD Top Serveur',60)||'CMD Top Serveur',guildId=topOptional(input.guild_id,40),ownerUserId=topOptional(input.owner_user_id,40),verified=Boolean(input.verified)||officialSource(source);
+ const id=topOptional(input.id,80)||crypto.randomUUID(),name=topText(input.name,100),game=topText(input.game,60),map=topOptional(input.map,100),platform=topOptional(input.platform,80),address=topOptional(input.address,200),website=topUrl(input.website),discord=topUrl(input.discord_url),description=topDescription(input.description),image=topUrl(input.image_url),source=topOptional(input.source_bot||'CMD Top Serveur',60)||'CMD Top Serveur',guildId=topOptional(input.guild_id,40),ownerUserId=topOptional(input.owner_user_id,40),verified=Boolean(input.verified)||officialSource(source);
  return db.one(`INSERT INTO shared_top_servers(id,guild_id,owner_user_id,name,game,map,platform,address,website,discord_url,description,image_url,source_bot,verified)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
  ON CONFLICT(id) DO UPDATE SET guild_id=EXCLUDED.guild_id,owner_user_id=EXCLUDED.owner_user_id,name=EXCLUDED.name,game=EXCLUDED.game,map=EXCLUDED.map,platform=EXCLUDED.platform,address=EXCLUDED.address,website=EXCLUDED.website,discord_url=EXCLUDED.discord_url,description=EXCLUDED.description,image_url=EXCLUDED.image_url,source_bot=EXCLUDED.source_bot,verified=EXCLUDED.verified,enabled=TRUE,updated_at=NOW()
