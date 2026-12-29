@@ -25,14 +25,14 @@ async function notifyVotes(client,db){
  await db.query('ALTER TABLE shared_top_server_votes ADD COLUMN IF NOT EXISTS cmd_voter_id text, ADD COLUMN IF NOT EXISTS cmd_notified_at timestamptz');
  const rows=await db.all("SELECT id,cmd_voter_id,created_at FROM shared_top_server_votes WHERE server_id=$1 AND cmd_voter_id IS NOT NULL AND cmd_notified_at IS NULL ORDER BY created_at LIMIT 50",['4e2a2bad-89a4-4b37-93be-9de6b8b20185']);
  if(!rows.length)return;
- const ch=await client.channels.fetch('1482786444308254831');
+ const webhook=process.env.CMD_TOP_VOTE_WEBHOOK_URL;
+ if(!webhook)return;
  for(const v of rows){
- const who=/^\\d{17,20}$/.test(v.cmd_voter_id)?'<@'+v.cmd_voter_id+'>':v.cmd_voter_id.startsWith('sphere:')?'Membre CMD SPHERE':'Joueur anonyme';
- const marker='CMD vote '+v.id;
- const recent=await ch.messages.fetch({limit:100});
- if(!recent.some(m=>m.author.id===client.user.id&&m.embeds.some(e=>e.footer?.text===marker))){
- await ch.send({embeds:[{title:'🗳️ Nouveau vote — CMD TOP SERVEUR',description:'**Joueur :** '+who+'\n**Serveur :** CMD EXTINCTION ARK\n💜 Merci pour ton soutien !',color:0x9b40e8,timestamp:new Date(v.created_at).toISOString(),footer:{text:marker}}],allowedMentions:{parse:[]}});
- }
+ let name='Un joueur';
+ if(/^\d{17,20}$/.test(v.cmd_voter_id)){const user=await client.users.fetch(v.cmd_voter_id).catch(()=>null);name=user?.globalName||user?.username||'Un joueur';}
+ else if(v.cmd_voter_id.startsWith('sphere:'))name='Membre CMD SPHERE';
+ const response=await fetch(webhook+'?wait=true',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:name.slice(0,80),content:name+' vient de voter pour le serveur !',allowed_mentions:{parse:[]}})});
+ if(!response.ok)throw Error('CMD vote webhook HTTP '+response.status);
  await db.query('UPDATE shared_top_server_votes SET cmd_notified_at=NOW() WHERE id=$1',[v.id]);
  console.log('CMD vote notification delivered '+v.id);
  }
