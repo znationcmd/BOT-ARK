@@ -115,6 +115,7 @@ function app(){
  route('get','/api/top-servers-manage',async(req,res)=>{if(!topWrite(req))fail('forbidden',403);res.json(await s.ownerTopServers(String(req.query.owner_user_id||'')))});
  route('post','/api/top-servers',async(req,res)=>{const ownerSession=req.session?.role==='owner';if(!ownerSession&&!topWrite(req))fail('forbidden',403);res.json(await s.saveTopServer(ownerSession?actor(req):'network',req.body||{}));});
  route('patch','/api/top-servers/:id',async(req,res)=>{if(!topWrite(req))fail('forbidden',403);res.json(await s.updateTopServer(String(req.body.owner_user_id||''),req.params.id,req.body||{}))});
+ route('post','/api/top-servers/:id/remove',async(req,res)=>{if(!topWrite(req))fail('forbidden',403);res.json(await s.deleteTopServer(String(req.body?.owner_user_id||''),req.params.id))});
  route('delete','/api/top-servers/:id',async(req,res)=>{if(!topWrite(req))fail('forbidden',403);res.json(await s.deleteTopServer(String(req.body.owner_user_id||''),req.params.id))});
  route('post','/api/top-servers/:id/vote',async(req,res)=>res.json(await s.voteTopServer(req.params.id,req.ip,req.get('user-agent')||'',req.body?.user_id||'')));
  route('post','/api/top-servers/:id/visit',async(req,res)=>res.json(await s.visitTopServer(req.params.id,req.ip,req.get('user-agent')||'')));
