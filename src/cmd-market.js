@@ -65,6 +65,11 @@ const MARKET_CHANNELS={
 function channelPayload(channelId,d){
  const config=MARKET_CHANNELS[channelId];if(!config)return publicPayload(d);
  const components=[{type:1,components:config.buttons.map(([id,label])=>({type:2,style:id==='summary'?1:2,custom_id:prefix+id,label}))}];
+ if(channelId==='1484160867770699776'){
+ const items=Array.isArray(d?.items)?d.items:[];
+ const fields=items.slice(0,20).map(r=>{const n=Number(r.endsAt);const t=Number.isFinite(n)&&n>0?Math.floor(n>1e12?n/1000:n):Math.floor(Date.parse(r.endsAt)/1000);return {name:('#'+r.id+' — '+esc(r.item)+' ×'+r.quantity).slice(0,256),value:[esc(r.map),'Vendeur : '+esc(r.seller),'Mise actuelle : **'+amount(r.currentBid)+' '+esc(r.currency)+'**','Prix de départ : '+amount(r.price)+' '+esc(r.currency),Number.isFinite(t)&&t>0?'Fin : <t:'+t+':R>':'Fin non renseignée'].join('\n').slice(0,1024)}});
+ return {embeds:[{title:config.title,color:0xe9ad24,description:!d?.ok?'⚠️ Marché indisponible.':items.length?'Enchères réelles Shop & Auctions. Pour enchérir, ouvre la boutique en jeu sur la carte indiquée.':'Aucune enchère active actuellement.',fields:fields.slice(0,10),footer:{text:'CMD EXTINCTION • Actualisation toutes les 2 minutes'+(items.length>10?' • 10 premières enchères affichées':'')},timestamp:new Date().toISOString()}],components:[{type:1,components:[{type:2,style:1,custom_id:prefix+'auctions-refresh',label:'Actualiser les enchères'},{type:2,style:2,custom_id:prefix+'auctions',label:'Voir les enchères'}]}],allowedMentions:{parse:[]}};
+ }
  const count=channelId==='1484160867770699776'?'Enchères actives : '+Number(d?.auctions||0):channelId==='1424665585735827477'?'Offres disponibles : '+Number(d?.offers||0):'';
  return {embeds:[{title:config.title,color:0x7357d6,description:config.description+(count?'\\n\\n'+count:'')+'\\n\\nActualisation automatique toutes les deux minutes.',timestamp:new Date().toISOString()}],components,allowedMentions:{parse:[]}};
 }
@@ -83,7 +88,7 @@ async function ensurePanel(client,channelId,create=true){
  const work=(async()=>{
   const channel=await client.channels.fetch(channelId);
   if(channel?.guildId!==guild||![0,5].includes(channel.type))throw Error('invalid channel');
-  const r=await request('market',client.user.id,{op:'summary'});
+  const r=await request('market',client.user.id,{op:channelId==='1484160867770699776'?'auctions':'summary'});
   const payload=channelPayload(channelId,r.data);
   const old=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
   let msg;
@@ -162,6 +167,7 @@ async function handle(i){
    const p=await ensurePanel(i.client,i.channelId);
    await i.editReply({content:'✅ Panneau permanent publié : '+p.url+(p.pinned?' (épinglé).':' — permission d’épingler manquante pour BOT ARK.'),allowedMentions:{parse:[]}});return true;
   }
+  if(button&&i.customId===prefix+'auctions-refresh'){await ensurePanel(i.client,'1484160867770699776',true);await i.editReply({content:'Panneau des enchères actualisé.'});return true}
   if(button&&i.customId===prefix+'summary'){
    const refresh=async()=>{const r=await run(i,'market',{op:'summary'});await i.editReply({...resultPayload(r.data),components:panel()})};
    await refresh();
