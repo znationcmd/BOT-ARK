@@ -9,7 +9,7 @@ const LINK_CODE=/^OK\|([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6})$/;
 const PRIVATE_LINK_COMMAND=/^ServerChatTo "[0-9a-f]{32}" CMD EXTINCTION ARK : Code de liaison [ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6} \(10 min max\)\. Saisis-le sur Mon compte\.$/;
 // Permit only fixed read-only checks or a narrowly formatted private link message.
 export function rconRequest(server,command='ListPlayers'){
-  if(typeof command!=='string'||(!['ListPlayers','ScriptCommand ShopStatus'].includes(command)&&(!PRIVATE_LINK_COMMAND.test(command)||/[\r\n]/.test(command))))return Promise.reject(Error('unsupported command'));
+  if(typeof command!=='string'||(!['ListPlayers','ScriptCommand ShopStatus','ScriptCommand ShopSettings show'].includes(command)&&(!PRIVATE_LINK_COMMAND.test(command)||/[\r\n]/.test(command))))return Promise.reject(Error('unsupported command'));
   return new Promise((resolve,reject)=>{
     const socket=createConnection({host:server.host,port:server.port});
     let done=false,authenticated=false,incoming=Buffer.alloc(0);
@@ -120,7 +120,7 @@ export function createClusterStatus({db,env=process.env,call=rconRequest,clock=n
       }));
       // A single read-only mod diagnostic on startup. Its RCON response is not proof
       // of market connection: that proof comes only from authenticated mod traffic.
-      if(!diagnosed){diagnosed=true;Promise.allSettled(maps.filter(x=>x.configured).map(x=>call(x.server,'ScriptCommand ShopStatus')));}
+      if(!diagnosed){diagnosed=true;Promise.allSettled(maps.filter(x=>x.configured).map(async x=>{for(const command of ['ScriptCommand ShopStatus','ScriptCommand ShopSettings show']){try{const reply=await call(x.server,command);logger('CMD shop diagnostic '+x.id+' '+command+' '+String(reply).replace(/(?:https?:\/\/\S+|(?:key|password|token)\s*[:=]\s*\S+)/gi,'[redacted]').slice(0,1200));}catch{logger('CMD shop diagnostic '+x.id+' failed');}}}));}
     }finally{busy=false;}
   }
   async function snapshot(){
