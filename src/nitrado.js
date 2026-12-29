@@ -127,11 +127,10 @@ async function patchFeed(client){
    }
   }catch(e){console.warn('ARK mod list unavailable',id,e.name);}
  }
- // Prefer the authenticated official API. When no key is configured, use only
- // public release metadata, via the same read-only proxy as the mod list.
  const apiKey=process.env.CURSEFORGE_API_KEY;
- const base=apiKey?'https://api.curseforge.com/v1':'https://api.curse.tools/v1/cf';
- const headers=apiKey?{'x-api-key':apiKey,Accept:'application/json'}:{Accept:'application/json'};
+ if(!apiKey){console.warn('ARK mod patch feed: official API key required; maps='+mapsRead+' mods='+mods.size);return;}
+ const base='https://api.curseforge.com/v1';
+ const headers={'x-api-key':apiKey,Accept:'application/json'};
  let checked=0,failed=0,announced=0;
  const queue=[...mods];
  const worker=async()=>{
@@ -159,7 +158,7 @@ async function patchFeed(client){
   }
  };
  await Promise.all(Array.from({length:Math.min(4,queue.length)},worker));
- console.log('ARK patch feed checked maps='+mapsRead+' mods='+mods.size+' checked='+checked+' failed='+failed+' announced='+announced+' source='+(apiKey?'official':'public-proxy'));
+ console.log('ARK patch feed checked maps='+mapsRead+' mods='+mods.size+' checked='+checked+' failed='+failed+' announced='+announced+' source=official');
  }finally{patchFeedBusy=false;}
 }
 
