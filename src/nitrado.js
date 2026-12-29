@@ -128,19 +128,29 @@ async function patchFeed(client){
   }catch(e){console.warn('ARK mod list unavailable',id,e.name);}
  }
  const apiKey=process.env.CURSEFORGE_API_KEY;
- if(!apiKey){console.warn('ARK mod patch feed: official API key required; maps='+mapsRead+' mods='+mods.size);return;}
- const base='https://api.curseforge.com/v1';
- const headers={'x-api-key':apiKey,Accept:'application/json'};
- let checked=0,failed=0,announced=0;
+ // CMD Hosting already owns the provider credential; request public metadata only.
+ const base=apiKey?'https://api.curseforge.com/v1/mods/':'https://cmd-hosting-mods-api-production.up.railway.app/api/mods/curseforge/mod/';
+ const headers=apiKey?{'x-api-key':apiKey,Accept:'application/json'}:{Accept:'application/json'};
+ const source=apiKey?'official':'cmd-hosting';
+ async function getMod(id){
+  const res=await fetch(base+id,{headers,signal:AbortSignal.timeout(15000),redirect:'error'});
+  const data=await res.json().catch(()=>null);
+  if(!res.ok){const e=Error('HTTP '+res.status+(data?.error==='curseforge_access_denied'?' CurseForge access denied':data?.error==='curseforge_api_key_required'?' CurseForge key missing':''));e.providerUnavailable=[401,403,429,503].includes(res.status);throw e;}
+  const m=data?.data;if(String(m?.id)!==id||typeof m.name!=='string')throw Error('Invalid mod metadata');
+  return m;
+ }
+ let checked=0,failed=0,announced=0,blocked=false;
  const queue=[...mods];
+ const initial=new Map();
+ if(queue.length){
+  try{const id=queue[0][0];initial.set(id,await getMod(id));}
+  catch(e){if(e.providerUnavailable){console.warn('ARK mod patch feed source='+source+' unavailable: '+e.message);return;}}
+ }
  const worker=async()=>{
-  while(queue.length){
+  while(queue.length&&!blocked){
    const [id,maps]=queue.shift();
    try{
-    const res=await fetch(base+'/mods/'+id,{headers,signal:AbortSignal.timeout(10000),redirect:'error'});
-    if(!res.ok)throw Error('HTTP '+res.status);
-    const m=(await res.json()).data;
-    if(String(m?.id)!==id||typeof m.name!=='string')throw Error('Invalid mod metadata');
+    const m=initial.get(id)||await getMod(id);
     const files=(m.latestFiles||[]).filter(x=>x.releaseType===1&&x.isAvailable!==false&&Number.isFinite(Date.parse(x.fileDate)));
     const serverFiles=files.filter(x=>/windows.?server|linux.?server/i.test(x.fileName||x.displayName||''));
     const file=(serverFiles.length?serverFiles:files).sort((a,b)=>Date.parse(b.fileDate)-Date.parse(a.fileDate)||Number(b.id)-Number(a.id))[0];
@@ -154,11 +164,11 @@ async function patchFeed(client){
     }
     if(!old||Number(file.id)>Number(old.value))await save(key,String(file.id));
     checked++;
-   }catch(e){failed++;console.warn('ARK mod patch feed',id,e.message);}
+   }catch(e){failed++;if(e.providerUnavailable)blocked=true;console.warn('ARK mod patch feed',id,e.message);}
   }
  };
  await Promise.all(Array.from({length:Math.min(4,queue.length)},worker));
- console.log('ARK patch feed checked maps='+mapsRead+' mods='+mods.size+' checked='+checked+' failed='+failed+' announced='+announced+' source=official');
+ console.log('ARK patch feed checked maps='+mapsRead+' mods='+mods.size+' checked='+checked+' failed='+failed+' announced='+announced+' source='+source+' remaining='+queue.length);
  }finally{patchFeedBusy=false;}
 }
 
