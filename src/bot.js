@@ -203,6 +203,10 @@ async function supportEscalate(channel,guild,t,cfg,why){
 }
 function supportTopic(text){
  const q=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ // Explain where authorized users obtain the access password; never reveal it.
+ if(/\b(?:mot de passe|password)\b/i.test(q)&&/trouv|ou\b|comment|obtenir|voir|acces|quel|connait|connexion/i.test(q)&&!/admin|staff|humain|moderateur|contourn|hack|pirat|voler|changer|reinitialis|reset/i.test(q)){
+ return ['password-location',null,'Pour trouver le mot de passe du serveur, valide d’abord le règlement dans <#1413831016191365140>. Ensuite ouvre <#1417083558052499538> et utilise le bouton pour obtenir le mot de passe en privé. Si tu as déjà validé le règlement mais que le salon reste inaccessible, clique sur Appeler un administrateur. Ne partage jamais le mot de passe.'];
+ }
  if(/admin|moderateur|humain|staff|plainte|harcel|insult|vol(?:e|er|s)?\b|arnaque|trich|fraud|banni|ban\b|sanction|abus|rembours|paiement|don\b|argent reel|carte bancaire|mot de passe|password|token|secret|email|eos|steamid|compte|code\b|identifiant|pirat|perdu|perte|disparu|manquant|marche pas|fonctionne pas|ne fonctionne|impossible|bug|crash|bloqu|probleme|erreur|reset|supprim|restitu|recuper|pas recu|n.a pas recu|0 coin/i.test(q))return null;
  const matches=[
  ['starter',/\b(?:starter|kit de depart|kit debutant)\b/i,'Un starter est prévu par joueur et par carte, adapté aux mods de la carte. Pour une livraison ou un starter non reçu, un administrateur doit vérifier la situation.'],
@@ -232,8 +236,11 @@ async function supportNeuria(topic){
 }
 async function supportReply(m,t,cfg,staff){
  if(m.guildId!==supportGuild||t.guild_id!==m.guildId)return;
- if(staff){await supportStaff(t);return;}
- if(t.user_id!==m.author.id||await supportMode(t)!=='ai')return;
+ // An administrator testing their own ticket is still the requesting player.
+ if(staff&&t.user_id!==m.author.id){await supportStaff(t);console.log('ARK ticket staff takeover ticket='+t.id);return;}
+ if(t.user_id!==m.author.id)return;
+ const mode=await supportMode(t);console.log('ARK ticket inbound ticket='+t.id+' owner=true mode='+mode);
+ if(mode!=='ai')return;
  if(supportBusy.has(t.id)){if(m.attachments.size||/admin|staff|humain|moderateur/i.test(m.content||''))await supportEscalate(m.channel,m.guild,t,cfg,'Le joueur souhaite une intervention humaine.');return;}
  supportBusy.add(t.id);
  try{
@@ -246,12 +253,31 @@ async function supportReply(m,t,cfg,staff){
  if(!await supportOpen(t)||await supportMode(t)!=='ai')return;
  const payload={embeds:[{title:'🤖 '+(reply?'CMD NEURIA':'Support CMD EXTINCTION'),description:topic[2],color:0x38bfc4,footer:{text:'Réponse automatique • aucune action serveur effectuée'}}],components:[supportButton],allowedMentions:{parse:[],repliedUser:false}};
  // Keep the factual FAQ visible regardless of model output.
- if(reply)payload.content=reply;
+ if(reply&&topic[0]!=='password-location')payload.content=reply;
  const sent=await m.reply(payload);
  await s.ticketMessage(m.guildId,m.client.user.id,'CMD NEURIA',t.id,((reply?reply+'\n':'')+topic[2]).slice(0,2000),true,sent.id).catch(()=>{});
  console.log('ARK ticket support answered source='+(reply?'neuria':'verified-faq')+' topic='+topic[0]);
  }catch(e){console.warn('ARK ticket support',e.code||e.name);await supportEscalate(m.channel,m.guild,t,cfg,'Le support automatique n’a pas pu traiter la demande.').catch(()=>{});}
  finally{supportBusy.delete(t.id);}
+}
+async function recoverSupportTest(){
+ // Recover the specific unanswered test reported by the owner, without
+ // touching closed tickets or overriding any genuine staff intervention.
+ const t=await db.one("SELECT * FROM ark_tickets WHERE guild_id=$1 AND id=3 AND status='open' AND channel_id IS NOT NULL",[supportGuild]);
+ if(!t)return;
+ const ch=await client.channels.fetch(t.channel_id);
+ if(!ch?.isTextBased()||ch.guildId!==supportGuild)return;
+ const recent=await ch.messages.fetch({limit:50});
+ const messages=[...recent.values()].sort((a,b)=>a.createdTimestamp-b.createdTimestamp);
+ const last=messages.at(-1);
+ if(!last||last.author.bot||last.author.id!==t.user_id||!last.content||supportTopic(last.content)?.[0]!=='password-location')return;
+ if(recent.size===50||messages.some(m=>!m.author.bot&&m.author.id!==t.user_id))return;
+ const mode=await supportMode(t);
+ if(mode==='escalated')return;
+ if(mode==='staff')await db.query("DELETE FROM ark_system WHERE key=$1 AND value='staff'",[supportKey(t)]);
+ const cfg=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',[t.guild_id]))?.config||{};
+ console.log('ARK ticket recover unanswered password question ticket='+t.id);
+ await supportReply(last,t,cfg,false);
 }
 async function supportHumanInteraction(i){
  if(!i.isButton()||i.customId!=='ark-support:human')return false;
@@ -305,7 +331,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  candidate.on('guildMemberRemove',m=>modules.handleLeave(candidate,m).catch(e=>console.error('Départ Discord :',e.code||e.name)));
  candidate.on('messageReactionAdd',(r,u)=>modules.handleReaction(candidate,r,u).catch(e=>console.error('Starboard :',e.code||e.name)));
  candidate.on('messageUpdate',async (_old,updated)=>{try{if(updated.partial)updated=await updated.fetch();if(updated.guildId&&!updated.author?.bot)await riddlesRotation.answer(updated,db)}catch(e){console.warn('ARK riddle edited answer',e.code||e.message)}});
- candidate.on('messageCreate',async m=>{if(m.author.bot||!m.guildId)return;try{await require('./common-pass-xp').message(m).catch(e=>console.warn('ARK chat XP',e.code||e.name));await modules.handleMessage(candidate,m);await riddlesRotation.answer(m,db);const ticket=await db.one("SELECT * FROM ark_tickets WHERE channel_id=$1 AND status='open'",[m.channelId]);if(!ticket)return;const config=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',[m.guildId]))?.config||{};const staff=Boolean(m.member&&(isManager(m.guild,m.member)||m.member.roles.cache.has(config.staff_role_id)));if(m.content?.trim())await s.ticketMessage(m.guildId,m.author.id,m.author.username,ticket.id,m.content,staff,m.id);await supportReply(m,ticket,config,staff)}catch(e){console.error('Message Discord :',e.code||e.name)}});
+ candidate.on('messageCreate',async m=>{if(m.author.bot||!m.guildId)return;try{const ticket=await db.one("SELECT * FROM ark_tickets WHERE guild_id=$1 AND channel_id=$2 AND status='open'",[m.guildId,m.channelId]);if(ticket){const config=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',[m.guildId]))?.config||{};const staff=Boolean(m.author.id!==ticket.user_id&&m.member&&(isManager(m.guild,m.member)||m.member.roles.cache.has(config.staff_role_id)));if(m.content?.trim())await s.ticketMessage(m.guildId,m.author.id,m.author.username,ticket.id,m.content,staff,m.id).catch(e=>console.warn('ARK ticket archive message',e.code||e.name));await supportReply(m,ticket,config,staff);return;}await require('./common-pass-xp').message(m).catch(e=>console.warn('ARK chat XP',e.code||e.name));await modules.handleMessage(candidate,m);await riddlesRotation.answer(m,db);}catch(e){console.error('Message Discord :',e.code||e.name)}});
  const ready=new Promise((resolve,reject)=>{readyTimeout=setTimeout(()=>reject(Error('timeout')),20000);candidate.once('clientReady',()=>{clearTimeout(readyTimeout);resolve()});});
  ready.catch(()=>{});await candidate.login(token);await ready;
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
@@ -314,7 +340,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  require('./nitrado').startStructureFeed(client);require('./nitrado').startStatus(client);
  stopMapXP();stopMapXP=require('./map-pass-playtime').start(process.env,undefined,client);
  migrateArkClosed().catch(e=>console.warn('ARK archive migration',e.code||e.message));
- repairArkTickets().catch(e=>console.warn('ARK ticket repair',e.code||e.name));
+ repairArkTickets().then(()=>recoverSupportTest()).catch(e=>console.warn('ARK ticket repair',e.code||e.name));
  supportNeuria(['test',null,'Le support automatique répond aux questions courantes et le staff traite les demandes complexes.']).then(reply=>console.log('ARK ticket Neuria self-test '+(reply?'OK':'fallback'))).catch(()=>{});
  publishArkSupport().catch(e=>console.warn('ARK support panel',e.code||e.message));
  passPanels.ensure(client).catch(e=>console.warn('ARK pass panels',e.code||e.name));
