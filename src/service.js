@@ -140,7 +140,8 @@ async function voteTopServer(id,ip,userAgent,userId=''){
  const server=await db.one('SELECT id FROM shared_top_servers WHERE id=$1 AND enabled=TRUE',[id]);if(!server)fail('notFound',404);
  const voter=userId?sha('discord:'+String(userId)):sha(`${ip||'unknown'}|${userAgent||''}`);
  const bucket=Math.floor(Date.now()/7200000);
- const row=await db.one('INSERT INTO shared_top_server_votes(server_id,voter_hash,vote_bucket) VALUES($1,$2,$3) ON CONFLICT(server_id,voter_hash,vote_bucket) DO NOTHING RETURNING id',[id,voter,bucket]);
+ await db.query('ALTER TABLE shared_top_server_votes ADD COLUMN IF NOT EXISTS cmd_voter_id text, ADD COLUMN IF NOT EXISTS cmd_notified_at timestamptz');
+ const row=await db.one('INSERT INTO shared_top_server_votes(server_id,voter_hash,vote_bucket,cmd_voter_id) VALUES($1,$2,$3,$4) ON CONFLICT(server_id,voter_hash,vote_bucket) DO NOTHING RETURNING id',[id,voter,bucket,userId?String(userId).slice(0,100):'anonymous']);
  const count=await db.one("SELECT COUNT(*)::int AS votes,COUNT(*) FILTER (WHERE created_at>=date_trunc('month',NOW()))::int AS votes_month,COUNT(*) FILTER (WHERE created_at>=NOW()-INTERVAL '24 hours')::int AS votes_24h FROM shared_top_server_votes WHERE server_id=$1",[id]);
  return {accepted:Boolean(row),cooldownSeconds:Math.max(1,Math.ceil(((bucket+1)*7200000-Date.now())/1000)),...count};
 }
