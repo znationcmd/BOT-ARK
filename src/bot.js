@@ -327,7 +327,8 @@ async function restartNotice(client){
  if(await db.one('SELECT value FROM ark_system WHERE key=$1',[key]))return;
  const ch=await client.channels.fetch('1461743308798951525');
  if(ch.guildId!=='1413520544657313904'||!ch.isTextBased())return;
- const payload={content:'@everyone',embeds:[{title:'⚠️ REDÉMARRAGE DES SERVEURS DANS 3 MINUTES',description:'🗺️ Astraeos • Ragnarok • Dragontopia\n\n🔄 Redémarrage programmé à 08h00.\nMettez vos personnages et vos dinos en sécurité avant le redémarrage.',color:0xe74c3c,footer:{text:'CMD EXTINCTION ARK'}}],allowedMentions:{parse:['everyone']}};
+ const restartAt=Math.floor(Date.now()/60000)*60+180;
+ const payload={content:'@everyone',embeds:[{title:'⚠️ REDÉMARRAGE DES SERVEURS DANS 3 MINUTES',description:'🗺️ Astraeos • Ragnarok • Dragontopia\n\n🔄 Redémarrage programmé à 08h00.\n⏳ Temps restant : <t:'+restartAt+':R>\n\nMettez vos personnages et vos dinos en sécurité avant le redémarrage.',color:0xe74c3c,footer:{text:'CMD EXTINCTION ARK'}}],allowedMentions:{parse:['everyone']}};
  try{await require('./panel-photo').decorate(ch,'1484156072770932756',payload);}catch(e){console.warn('ARK restart image unavailable',e.message);}
  const msg=await ch.send(payload);
  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[key,msg.id]);
