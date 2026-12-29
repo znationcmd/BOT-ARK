@@ -273,12 +273,28 @@ async function monthlyColor(client){
  const parts=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',year:'numeric',month:'numeric'}).formatToParts(new Date());
  const year=parts.find(x=>x.type==='year').value,month=Number(parts.find(x=>x.type==='month').value);
  const key='cmd_monthly_color:'+year+'-'+month;
+ const imageKey='cmd_monthly_color:flag-png';
+ let saved=await db.one('SELECT value FROM ark_system WHERE key=$1',[imageKey]);
+ if(!saved){
+ const ch=await client.channels.fetch('1430126331575926824');
+ const messages=await ch.messages.fetch({limit:100});
+ const attachment=messages.flatMap(m=>[...m.attachments.values()]).find(a=>a.id==='1587349360788906064');
+ if(!attachment)throw Error('Monthly flag attachment not found');
+ const res=await fetch(attachment.url,{signal:AbortSignal.timeout(15000)});
+ if(!res.ok)throw Error('Monthly flag download '+res.status);
+ const bytes=Buffer.from(await res.arrayBuffer());
+ if(bytes.length>10000000)throw Error('Monthly flag too large');
+ const png=await require('sharp')(bytes).resize({width:1000,withoutEnlargement:true}).png().toBuffer();
+ await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[imageKey,png.toString('base64')]);
+ saved={value:png.toString('base64')};
+ console.log('Monthly flag persisted',png.length);
+ }
  if(await db.one('SELECT value FROM ark_system WHERE key=$1',[key]))return;
  const colors=['Bleu 🔵','Rouge 🔴','Violet 🟣','Jaune 🟡','Orange 🟠','Rose 🩷','Blanc ⚪','Turquoise 🩵','Marron 🟤','Noir ⚫','Gris 🩶','Vert 🟢'];
  const months=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
  const channel=await client.channels.fetch('1430126331575926824');
  if(channel.guildId!=='1413520544657313904'||!channel.isTextBased())return;
- const msg=await channel.send({content:'@everyone\n\n**Couleur du mois de '+months[month-1]+'**\n\n'+colors[month-1]+'\n\n🚩 **Contrôle des bases actives**\nAstraeos • Ragnarok • Dragontopia\nChaque tribu doit repeindre elle-même le drapeau de sa base avec la couleur du mois. Les drapeaux non actualisés pourront faire l’objet d’un contrôle par le staff.',allowedMentions:{parse:['everyone']}});
+ const msg=await channel.send({content:'@everyone\n\n**Couleur du mois de '+months[month-1]+'**\n\n'+colors[month-1]+'\n\n🚩 **Contrôle des bases actives**\nAstraeos • Ragnarok • Dragontopia\nChaque tribu doit repeindre elle-même le drapeau de sa base avec la couleur du mois. Les drapeaux non actualisés pourront faire l’objet d’un contrôle par le staff.',files:[{attachment:Buffer.from(saved.value,'base64'),name:'drapeau-ark.png'}],allowedMentions:{parse:['everyone']}});
  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[key,msg.id]);
  }finally{monthlyColorBusy=false}
 }
