@@ -329,7 +329,12 @@ async function restartNotice(client){
  if(ch.guildId!=='1413520544657313904'||!ch.isTextBased())return;
  const remaining=r=>{if(!r.next)return '--:--';const m=Math.max(0,Math.ceil((r.next-now)/60000));return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="510"><rect width="1000" height="510" rx="24" fill="#100b26"/><text x="500" y="58" fill="#ffffff" font-size="35" font-family="sans-serif" font-weight="bold" text-anchor="middle">RESTART DES SERVEURS</text>'+ordered.map((r,i)=>{const y=85+i*122,c=colors[r.map];return '<rect x="30" y="'+y+'" width="940" height="108" rx="15" fill="#1b1436" stroke="'+c+'" stroke-width="3"/><text x="60" y="'+(y+44)+'" fill="'+c+'" font-family="sans-serif" font-size="28" font-weight="bold">'+names[r.map]+'</text><text x="60" y="'+(y+80)+'" fill="#ffffff" font-family="sans-serif" font-size="19">PROCHAIN RESTART DANS</text><text x="930" y="'+(y+75)+'" fill="'+c+'" font-family="monospace" font-size="62" text-anchor="end">'+remaining(r)+'</text>';}).join('')+'<text x="500" y="480" fill="#c6a5ff" font-family="sans-serif" font-size="26" text-anchor="middle">CMD EXTINCTION ARK</text></svg>';
- const png=await require('sharp')(Buffer.from(svg)).png().toBuffer();
+ const background={embeds:[{}]};
+ await require('./panel-photo').decorate(ch,'1587453989601943592',background);
+ const sharp=require('sharp'),base=background.files[0].attachment;
+ const meta=await sharp(base).metadata();
+ const overlay='<svg xmlns="http://www.w3.org/2000/svg" width="'+meta.width+'" height="'+meta.height+'" viewBox="0 0 1000 1000">'+ordered.map((r,i)=>{const x=[180,500,820][i],c=colors[r.map];return '<rect x="'+(x-116)+'" y="730" width="232" height="70" rx="8" fill="#100b26" stroke="'+c+'" stroke-width="2"/><text x="'+x+'" y="781" text-anchor="middle" fill="'+c+'" font-family="monospace" font-size="54" font-weight="bold">'+remaining(r)+'</text>';}).join('')+'</svg>';
+ const png=await sharp(base).composite([{input:Buffer.from(overlay)}]).png().toBuffer();
  const urgent=ordered.filter(r=>r.next&&r.next-now<=180000&&r.next>now);
  const payload={embeds:[{title:'🔄 PROCHAINS REDÉMARRAGES',description:ordered.map(r=>names[r.map]+' : '+(r.next?'<t:'+Math.floor(r.next/1000)+':R> • <t:'+Math.floor(r.next/1000)+':t>':'Horaire indisponible')).join('\n'),color:urgent.length?0xe74c3c:0x7949dd,image:{url:'attachment://restart.png'},footer:{text:'Planning Nitrado • Actualisation toutes les minutes'}}],files:[{attachment:png,name:'restart.png'}],allowedMentions:{parse:[]}};
  const key='ark_restart_notice:panel',prior=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
