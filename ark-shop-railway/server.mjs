@@ -4,6 +4,7 @@ import { timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import worker from './worker.mjs';
+import {createClusterStatus} from './cluster-status.mjs';
 import {createCmdMarket} from './cmd-market.mjs';
 import {migrateCoffre} from './coffre-migrate.mjs';
 import {createCoffre} from './coffre-runtime.mjs';
@@ -42,6 +43,10 @@ class D1Statement {
 const DB={prepare(sql){return new D1Statement(sql);},async batch(stmts){db.exec('BEGIN IMMEDIATE');try{const results=[];for(const s of stmts)results.push(s.runSync());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}},async exec(sql){db.exec(sql);return {success:true};}};
 const env={...process.env,DB};
 const cmdMarket=createCmdMarket({db,dir:dataDir,env});
+const cluster=createClusterStatus({db:DB,env});
+await cluster.init();
+cluster.start();
+function portalAuthorized(headers){const key=String(env.PORTAL_KEY||'');const a=Buffer.from(headers.get('authorization')||'');const b=Buffer.from('Bearer '+key);return key.length>=32&&a.length===b.length&&timingSafeEqual(a,b);}
 let coffre=null;
 try { await migrateCoffre(db,dataDir); coffre=await createCoffre({db:DB,dir:dataDir,env:{...env,CMD_COFFRE_MODE:process.env.CMD_COFFRE_MODE||'paused',CMD_COFFRE_DISCORD_WEBHOOK:''}}); console.log('CMD COFFRE restored; mode='+ (process.env.CMD_COFFRE_MODE||'paused') + ''); } catch(e) { console.error('CMD COFFRE restoration blocked:',e.message); }
 const shopKey=process.env.SHOP_KEY||'';
@@ -72,12 +77,15 @@ const server=createServer(async(req,res)=>{
   const request=new Request('http://'+host+req.url,{method:req.method,headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(chunks)});
   const cmdPath=new URL(request.url).pathname;
   let response;
-  if(cmdPath.startsWith('/api/portal/coffre/')) response=coffre?await coffre.handle(request):Response.json({ok:false,error:'Coffre en maintenance'},{status:503});
+  if(cmdPath==='/api/portal/cluster') response=req.method!=='POST'?Response.json({ok:false},{status:405}):!portalAuthorized(headers)?Response.json({ok:false},{status:403}):Response.json(await cluster.snapshot());
+  else if(cmdPath.startsWith('/api/portal/coffre/')) response=coffre?await coffre.handle(request):Response.json({ok:false,error:'Coffre en maintenance'},{status:503});
   else if(cmdPath==='/claim'&&req.method==='POST'&&shopKey&&headers.get('x-shop-key')===shopKey){
     if(!coffre) response=new Response('ERR|COFFRE_PAUSED|Maintenance',{status:503});
     else response=await coffre.gameClaim(Buffer.concat(chunks))||await worker.fetch(request,env,{waitUntil(p){Promise.resolve(p).catch(console.error);}});
   } else response=cmdPath==='/api/cmd-market'||cmdPath==='/api/cmd-tribe'?await cmdMarket(request):await worker.fetch(request,env,{waitUntil(p){Promise.resolve(p).catch(console.error);}});
-  res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
+  const output=Buffer.from(await response.arrayBuffer());
+  if(shopKey&&headers.get('x-shop-key')===shopKey) await cluster.record(cmdPath,Buffer.concat(chunks),response.status,output).catch(()=>console.warn('CMD cluster record failed'));
+  res.writeHead(response.status,Object.fromEntries(response.headers));res.end(output);
  }catch(e){console.error(e);res.writeHead(500);res.end('ERR|SERVER|'+String(e.message).slice(0,200));}
 });
 server.listen(port,'0.0.0.0',()=>console.log('ARK Shop Railway on '+port));
