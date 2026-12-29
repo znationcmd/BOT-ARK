@@ -17,7 +17,7 @@ async function ensure(client,db,env=process.env){const cfg=configured(env);if(!c
  if(old){try{msg=await ch.messages.fetch(old.value);}catch(e){if(Number(e.code)!==10008)throw e;}}
  if(msg&&!matches(msg,client.user.id))throw Error('invalid_panel_owner');
  if(!msg){const recent=await ch.messages.fetch({limit:50});msg=recent.find(m=>matches(m,client.user.id));}
- if(!msg)msg=await ch.send(payload());else if(!confirmed)await msg.edit(payload());
+ if(!msg||!confirmed){const p=await require('./panel-photo').decorate(ch,'1484137690281672797',payload()).catch(e=>{console.warn('Password panel photo',e.message);return payload()});if(!msg)msg=await ch.send(p);else await msg.edit({...p,attachments:[]});}
  if(!old||old.value!==msg.id)await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,msg.id]);
  if(!msg.pinned)await msg.pin();
  const verified=await ch.messages.fetch({message:msg.id,force:true});if(!verified?.pinned)throw Error('pin_not_verified');
