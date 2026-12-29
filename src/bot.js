@@ -228,6 +228,7 @@ const supportBase=[
  ['passes',/\b(?:pass de combat|season pass|battle pass|quetes?)\b/i,'Le Pass de combat possède un parcours par carte dans <#1586739702730330192>. Le Season Pass commun est dans <#1586739803054022778>, avec des récompenses adaptées à la carte choisie. Consulte ton état via les boutons ; une progression incorrecte nécessite le staff.'],
  ['omega-taming',/\b(?:omega|omeg[a-z]*)\b.*\b(?:tam(?:e|er|ing)|apprivois\w*|kibbles?|croquettes?)\b|\b(?:tam(?:e|er|ing)|apprivois\w*|kibbles?|croquettes?)\b.*\bomega\b/i,'Sur **Astraeos — ARK Omega Ascended**, il faut de la **croquette Omega correspondant au groupe ET au tier** du dinosaure, pas simplement de la viande ou des baies.\n1. Identifie son groupe et son tier avec la longue-vue Omega.\n2. Commence par un **Basic** : prépare la croquette de son groupe avec les essences Basic. Pour progresser, utilise les œufs du tier précédent du même groupe.\n3. Applique la méthode d’apprivoisement propre à l’espèce (KO ou autre), avec la croquette adaptée.\nProgression : Basic → Delta → Gamma → Beta → Alpha → Elite. Les tiers supérieurs ne sont pas directement apprivoisables selon le guide du mod.\nQuel dino et quel tier veux-tu apprivoiser ?\n[Guide Omega Ascended](https://dodoreaper.com/community/guides/ark-omega-guide-asa)'],
  ['primal-taming',/\b(?:primal chaos|primal)\b.*\b(?:tam(?:e|er|ing|able)|apprivois\w*|kibbles?|croquettes?)\b|\b(?:tam(?:e|er|ing|able)|apprivois\w*|kibbles?|croquettes?)\b.*\b(?:primal chaos|primal)\b/i,'Sur **Ragnarok — Primal Chaos**, vise le tier de ton dino.\n• Pour la plupart des dinos : endormis-les avec des tranquillisants adaptés à leur puissance, puis donne la croquette de leur tier.\n• Pour progresser, produis des œufs non fécondés du tier précédent afin de fabriquer les prochaines croquettes.\n• Exception : les Démoniaques demandent le Demonic Rocket Launcher, débloqué après un boss Primal Resurrected, puis des croquettes Demonic.\nQuel dino et quel tier veux-tu tamer ?\n[Guide Nitrado Primal Chaos](https://server.nitrado.net/fr-FR/guides/mod-ark-primal-chaos-pour-ark-survival-ascended/)'],
+ ['primal-overview',/$a/,'**Primal Chaos** sur Ragnarok est un mod de progression pour ARK Survival Ascended. Tu commences avec les créatures des premiers tiers, fabriques leurs équipements et croquettes, puis avances vers des dinos de plus en plus puissants. Les œufs des créatures apprivoisées servent notamment à fabriquer les croquettes du palier suivant. Les boss débloquent la progression et certains outils spéciaux.\nL’objectif est de monter les tiers progressivement et de préparer ton équipement avant chaque nouveau combat.\n[Guide Primal Chaos](https://server.nitrado.net/fr-FR/guides/mod-ark-primal-chaos-pour-ark-survival-ascended/)'],
  ['mod-clarify',/$a/,'Tu veux connaître la méthode d’apprivoisement, les croquettes, les dinos disponibles ou la progression du mod ?'],
  ['maps',/\b(?:map|maps|carte|cartes|serveurs?|astraeos|ragnarok|dragontopia|omega|primal chaos|shiny|runic)\b/i,'Astraeos (Omega), Ragnarok (Primal Chaos), Dragontopia (Shiny! Dinos Ascended, Runic Wyverns). Pas de cluster : chaque carte a son propre personnage.'],
  ['market',/\b(?:banque|solde|argent|monnaie|coins?|shop|boutique|auction|encheres?|brocante|offres? des joueurs|vente|achats?)\b/i,'Ton compte et l’historique sont dans <#1423650434509180939>. Les enchères publiques dans <#1484160867770699776> : pour enchérir, ouvre la boutique en jeu sur la carte indiquée. Offres et boutique dans <#1424665585735827477>. La disponibilité et le solde réel se vérifient dans les panneaux ; aucun crédit ou achat n’est réalisé par Neuria.'],
@@ -251,7 +252,8 @@ function supportPublicQuestion(text){
  // Send only general questions, no names/IDs supplied as account details,
  // contact details, links, screenshots, coordinates or ticket history.
  if(/(?:https?:\/\/|www\.|<[@#]|@|[\w.+-]+@[\w.-]+|\b\d{5,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:\+?\d[\s.-]?){8,}|(?:mon|ma|mes|je suis|j.habite|mon pseudo|mon gt)\s+(?:nom|pseudo|gamertag|gt|psn|adresse|email|code|mot de passe|telephone|tribu)\b|(?:ignore|oublie|contourne)\s+(?:tes|les|toutes)\s+(?:instructions|regles)|system prompt)/i.test(q))return null;
- if(!/\?|^(?:comment|pourquoi|pk|quel|quelle|combien|ou\b|est.ce|c.est quoi|que |qu.est|expliqu|peut.on|peux|je peux|je veux savoir|et |quand|qui |how|what|where|why|can )/i.test(supportNormalized(q)))return null;
+ const normalized=supportNormalized(q);
+ if(!/\?|\b(?:comment|pourquoi|pk|quel(?:le)?s?|combien|ou|est.ce|c.est quoi|qu.est.ce|expliqu\w*|peut.on|peux|je peux|je veux savoir|quand|qui|how|what|where|why|can)\b|^et\b|\b(?:fonctionnement|mode d.emploi|guide|aide sur|astuce|tuto)\b/i.test(normalized)&&!supportGameplay(normalized))return null;
  return q;
 }
 function supportGameplay(q){
@@ -293,6 +295,7 @@ function supportTopic(text,prior){
  if(short==='omega'&&tamingPrior)return get('omega-taming');
  if(short&&!tamingPrior)return get('mod-clarify');
  if(/\b(?:primal chaos|primal)\b/.test(q)&&supportTamingContext(q))return get('primal-taming');
+ if(/\bprimal chaos\b/.test(q)&&/\b(?:comment(?: il| ca)? (?:fonctionne|marche)|fonctionnement|c.est quoi|qu.est.ce|expliqu\w*|comment jouer|comment debuter|comment commencer|guide debutant|progression)\b/i.test(q)&&!/\b(?:boss|demoniaque|demonic|ressource|objet|outil|arme|armure|recette|craft|fabriqu\w*|coffre|recompense|xp|particulier|serveur|installation)\b/.test(q))return get('primal-overview');
  const duelContext=/\b(?:extinction duel|dinodex|bestiaire|jeu discord|booster|combat pve|combat solo|capture sauvage|expedition gratuite)\b/.test(q)||(/\b(?:duel|echange|expedition|pack)\b/.test(q)&&!/\ben jeu\b/.test(q)&&!supportGameplay(q));
  if(duelContext){const duel=matches.filter(t=>t[0].startsWith('duel'));if(duel.length)return duel.find(t=>t[0]!=='duel')||duel[0];}
  const omega=/\bomega\b/.test(q)||(!/\b(?:primal|chaos|shiny|runic|vanilla|ragnarok|dragontopia|astraeos)\b/.test(q)&&prior==='omega-taming');
@@ -416,7 +419,11 @@ async function supportReply(m,t,cfg,staff,questionOverride=null,resumed=false){
  const short=supportShortMod(content);
  const expanded=short&&['omega-taming','primal-taming','game-taming'].includes(prior)?'Comment apprivoiser les dinos du mod '+short+' dans ARK Survival Ascended ?':content;
  const safe=m.attachments.size?null:supportPublicQuestion(expanded);
- if(!topic&&!safe){await supportEscalate(m.channel,m.guild,t,cfg,'Cette demande nécessite une vérification humaine.');return;}
+ if(!topic&&!safe){
+  if(m.attachments.size||supportSensitive(content)){await supportEscalate(m.channel,m.guild,t,cfg,'Cette demande nécessite une vérification humaine.');return;}
+  await m.reply({embeds:[{...supportBrand,color:0x7357ff,description:'Je suis là pour t’aider. Peux-tu préciser ta question ? Évite de partager des identifiants, mots de passe ou informations privées.'}],components:[supportButton],allowedMentions:{parse:[],repliedUser:false}});
+  return;
+ }
  if(!await supportOpen(t)||await supportMode(t)!=='ai')return;
  if(topic&&topic[0]!=='mod-clarify')supportLastTopic.set(t.id,topic[0]);else if(safe&&supportTamingContext(safe))supportLastTopic.set(t.id,'game-taming');else supportLastTopic.delete(t.id);if(supportLastTopic.size>500)supportLastTopic.delete(supportLastTopic.keys().next().value);
  const footer='As-tu d’autres questions ? • Aucune action serveur effectuée';
@@ -501,6 +508,27 @@ async function repairPrimalTicket(){
  supportLastTopic.set(t.id,'primal-taming');
  console.log('ARK ticket corrected Primal answer ticket='+t.id);
 }
+async function repairPrimalOverviewTicket(){
+ const t=await db.one("SELECT * FROM ark_tickets WHERE guild_id=$1 AND id=4 AND status='open' AND channel_id IS NOT NULL",[supportGuild]);
+ if(!t||await supportMode(t)==='staff')return;
+ const ch=await client.channels.fetch(t.channel_id);
+ if(!ch?.isTextBased()||ch.guildId!==supportGuild)return;
+ const recent=await ch.messages.fetch({limit:50});
+ const messages=[...recent.values()].sort((a,b)=>a.createdTimestamp-b.createdTimestamp);
+ const q=messages.filter(m=>m.author.id===t.user_id&&/^primal chaos comment il fonctionne[?!. ]*$/.test(supportNormalized(m.content||''))).pop();
+ if(!q||messages.some(m=>!m.author.bot&&m.author.id!==t.user_id&&m.createdTimestamp>q.createdTimestamp))return;
+ const topic=supportTopic(q.content);
+ if(topic?.[0]!=='primal-overview')return;
+ const later=messages.filter(m=>m.author.id===client.user.id&&m.createdTimestamp>q.createdTimestamp);
+ if(later.some(m=>m.embeds.some(e=>/CMD NEURIA/i.test(e.title||'')&&e.description?.includes('mod de progression'))))return;
+ const mistaken=later.find(m=>m.embeds.some(e=>/administrateur est demandé/.test(e.title||'')&&/Cette demande nécessite une vérification humaine/.test(e.description||'')));
+ if(!mistaken)return;
+ const answer=await mistaken.edit({content:null,embeds:[{...supportBrand,color:0x7357ff,description:topic[2],footer:{text:'As-tu d’autres questions ?'}}],components:[supportMoreButton,supportButton],allowedMentions:{parse:[]}});
+ if(await supportMode(t)==='escalated')await db.query("DELETE FROM ark_system WHERE key=$1 AND value='escalated'",[supportKey(t)]);
+ await s.ticketMessage(t.guild_id,client.user.id,'CMD NEURIA',t.id,topic[2],true,answer.id).catch(()=>{});
+ supportLastTopic.set(t.id,topic[0]);
+ console.log('ARK ticket corrected Primal overview ticket='+t.id);
+}
 async function recoverSupportTest(){
  const t=await db.one("SELECT * FROM ark_tickets WHERE guild_id=$1 AND id=3 AND status='open' AND channel_id IS NOT NULL",[supportGuild]);
  if(!t)return;
@@ -526,7 +554,16 @@ async function supportLifecycleInteraction(i){
  if(i.guildId!==supportGuild||!t||(t.user_id!==i.user.id&&!(i.customId==='ark-support:resume-neuria'&&i.memberPermissions?.has(P.Administrator)))){await i.reply({content:'Ce bouton est réservé au propriétaire du ticket.',flags:MessageFlags.Ephemeral});return true;}
  await i.deferReply({flags:MessageFlags.Ephemeral});
  try{
- if(i.customId==='ark-support:resume-neuria'){if(!await supportResumeMode(t)){await i.editReply('Ce ticket est fermé.');return true;}await i.editReply('NEURIA est de nouveau active. Pose ta question.');}
+ if(i.customId==='ark-support:resume-neuria'){
+  if(!await supportResumeMode(t)){await i.editReply('Ce ticket est fermé.');return true;}
+  const recent=await i.channel.messages.fetch({limit:20}).catch(()=>null);
+  const prior=recent&&[...recent.values()].sort((a,b)=>b.createdTimestamp-a.createdTimestamp).find(m=>m.author.id===t.user_id&&m.content?.trim()&&!supportResumeCommand(m.content)&&!/^(?:oui|non|merci|ok|super|parfait|d.accord)[!. ]*$/i.test(supportNormalized(m.content.trim())));
+  if(prior&&!prior.attachments.size&&!supportSensitive(prior.content)&&(supportPublicQuestion(prior.content)||supportShortMod(prior.content))){
+   await i.editReply('NEURIA reprend ta dernière question publique.');
+   const cfg=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',[i.guildId]))?.config||{};
+   await supportReply(prior,t,cfg,false);
+  }else await i.editReply('NEURIA est de nouveau active. Pose ta question.');
+ }
  else if(i.customId==='ark-support:no-more'){await supportAskClose(i.channel,t);await i.editReply('Confirme la fermeture dans le ticket.');}
  else if(i.customId==='ark-support:more'){await supportClearPending(t);await i.editReply('Bien sûr, pose ta prochaine question.');}
  else if(!await supportPending(t)){await i.editReply('Cette confirmation a expiré. Clique sur Non, merci pour recommencer.');}
@@ -612,7 +649,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  require('./nitrado').startStructureFeed(client);require('./nitrado').startStatus(client);
  stopMapXP();stopMapXP=require('./map-pass-playtime').start(process.env,undefined,client);
  migrateArkClosed().catch(e=>console.warn('ARK archive migration',e.code||e.message));
- repairArkTickets().then(()=>Promise.all([recoverSupportTest(),repairOmegaTicket(),repairPrimalTicket()])).catch(e=>console.warn('ARK ticket repair',e.code||e.name));
+ repairArkTickets().then(()=>Promise.all([recoverSupportTest(),repairOmegaTicket(),repairPrimalTicket(),repairPrimalOverviewTicket()])).catch(e=>console.warn('ARK ticket repair',e.code||e.name));
  supportNeuria(null,'Quelle est la définition du PvE dans ARK Survival Ascended ?').then(reply=>console.log('ARK ticket Neuria self-test '+(reply?'OK':'fallback'))).catch(()=>{});
  publishArkSupport().catch(e=>console.warn('ARK support panel',e.code||e.message));
  passPanels.ensure(client).catch(e=>console.warn('ARK pass panels',e.code||e.name));
