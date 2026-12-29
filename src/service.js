@@ -90,7 +90,7 @@ async function drawLottery(g,actor){const drawKey=new Date().toISOString().slice
 
 function topText(value,max=120){const s=String(value??'').trim();if(!s||s.length>max||/[\r\n\0]/.test(s))fail('invalidInput',400);return s}
 function topOptional(value,max=500){const s=String(value??'').trim();if(s.length>max||/[\r\n\0]/.test(s))fail('invalidInput',400);return s}
-function topDescription(value){const s=String(value??'').replace(/\r\n?/g,'\n').trim();if(s.length>700||/\0/.test(s))fail('invalidInput',400);return s}
+function topDescription(value){const s=String(value??'').replace(/\r\n?/g,'\n').trim();if(s.length>10000||/\0/.test(s))fail('invalidInput',400);return s}
 function topImage(value){const s=String(value??'').trim();if(s.startsWith('data:')){if(s.length>400000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(s))fail('invalidInput',400);return s}return topUrl(s)}
 function topUrl(value){const s=topOptional(value,500);if(s&&!/^https?:\/\//i.test(s))fail('invalidInput',400);return s}
 function officialSource(value){return ['DAYZ GATE','BOT ARK','EXTINCTION ++ RSS','CMD TOP SERVEUR','CMD Top Serveur'].includes(String(value||''))}
