@@ -54,7 +54,7 @@ function format(d){
  return '✅ Action effectuée.';
 }
 const panelButtons=[['balance','💰 Mon compte'],['tribe','🏠 Ma base'],['shop','🛒 Boutique'],['offers','📦 Offres des joueurs'],['auctions','🔨 Enchères'],['wheel','🎡 Roue de la fortune'],['lottery','🎟️ Loterie'],['mail','📬 Boîte aux lettres'],['history','📜 Historique'],['link','🔗 Lier mon compte'],['summary','🔄 Actualiser']];
-const panel=()=>[panelButtons.slice(0,4),panelButtons.slice(4,8),panelButtons.slice(8)].map(row=>({type:1,components:row.map(([id,label])=>({type:2,style:id==='summary'?1:2,custom_id:prefix+id,label}))}));
+const panel=()=>[panelButtons.slice(0,4),panelButtons.slice(4,8),panelButtons.slice(8)].map(row=>({type:1,components:row.map(([id,label])=>({type:2,style:['summary','balance','wheel','offers','lottery'].includes(id)?1:2,custom_id:prefix+id,label}))}));
 const MARKET_CHANNELS={
  '1423650434509180939':{title:'🏦 BANQUE — MON COMPTE ARK',description:'Consulte ton solde et ton compte ARK. Les informations personnelles sont visibles uniquement par toi.',buttons:[['balance','💰 Mon compte'],['history','📜 Historique'],['link','🔗 Lier mon compte']]},
  '1484160867770699776':{title:'🔨 ENCHÈRES PUBLIQUES — CMD EXTINCTION',description:'Les enchères sont ouvertes à la consultation de tous. Les mises et achats sont traités individuellement.',buttons:[['auctions','🔨 Voir les enchères'],['summary','🔄 Actualiser']]},
@@ -71,7 +71,7 @@ function channelPayload(channelId,d){
  return {embeds:[{title:config.title,color:0xe9ad24,description:!d?.ok?'⚠️ Marché indisponible.':items.length?'Enchères réelles Shop & Auctions. Pour enchérir, ouvre la boutique en jeu sur la carte indiquée.':'Aucune enchère active actuellement.',fields:fields.slice(0,10),footer:{text:'CMD EXTINCTION • Actualisation toutes les 2 minutes'+(items.length>10?' • 10 premières enchères affichées':'')},timestamp:new Date().toISOString()}],components:[{type:1,components:[{type:2,style:1,custom_id:prefix+'auctions-refresh',label:'Actualiser les enchères'},{type:2,style:2,custom_id:prefix+'auctions',label:'Voir les enchères'}]}],allowedMentions:{parse:[]}};
  }
  const count=channelId==='1484160867770699776'?'Enchères actives : '+Number(d?.auctions||0):channelId==='1424665585735827477'?'Offres disponibles : '+Number(d?.offers||0):'';
- return {embeds:[{title:config.title,color:0x7357d6,description:config.description+(count?'\\n\\n'+count:'')+'\\n\\nActualisation automatique toutes les deux minutes.',timestamp:new Date().toISOString()}],components,allowedMentions:{parse:[]}};
+ return {embeds:[{title:config.title,color:({'1423650434509180939':0xe9ad24,'1421743545777131602':0x18a879,'1424665585735827477':0x1689e8,'1435721400747819202':0xd946a0}[channelId]||0x7357d6),footer:{text:'CMD EXTINCTION ARK'},description:'**Astraeos • Ragnarok • Dragontopia**\n\n'+config.description+(count?'\n\n'+count:'')+'\\n\\nActualisation automatique toutes les deux minutes.',timestamp:new Date().toISOString()}],components,allowedMentions:{parse:[]}};
 }
 const guildId=()=>String(process.env.RCON_GUILD_ID||process.env.CMD_SEASON_GUILD_ID||'');
 const panelKey=(guild,channel)=>'cmd_market_panel:'+guild+':'+channel;
