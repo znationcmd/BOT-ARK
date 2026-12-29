@@ -289,7 +289,7 @@ async function monthlyColor(client){
  saved={value:png.toString('base64')};
  console.log('Monthly flag persisted',png.length);
  }
- const revision='flag-embed-v1';
+ const revision='flag-embed-v2';
  const prior=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
  const rev=await db.one('SELECT value FROM ark_system WHERE key=$1',[key+':revision']);
  if(prior&&rev?.value===revision)return;
@@ -298,11 +298,17 @@ async function monthlyColor(client){
  const months=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
  const channel=await client.channels.fetch('1430126331575926824');
  if(channel.guildId!=='1413520544657313904'||!channel.isTextBased())return;
- const payload={content:'@everyone',embeds:[{title:'🚩 COULEUR DU MOIS DE '+months[month-1].toUpperCase(),color:palette[month-1],description:'## '+colors[month-1].toUpperCase()+'\n\n**Contrôle des bases actives**\n🗺️ Astraeos • Ragnarok • Dragontopia\n\nChaque tribu doit repeindre son drapeau avec la couleur du mois.\n\nLes bases dont le drapeau n’est pas actualisé pourront être contrôlées par le staff.',image:{url:'attachment://drapeau-ark.png'},footer:{text:'CMD EXTINCTION ARK'}}],files:[{attachment:Buffer.from(saved.value,'base64'),name:'drapeau-ark.png'}],allowedMentions:{parse:prior?[]:['everyone']}};
+ const banner=await require('sharp')(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="180"><rect width="1000" height="180" rx="24" fill="#'+palette[month-1].toString(16).padStart(6,'0')+'"/><text x="500" y="115" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="76" fill="'+([3,6,7,10].includes(month-1)?'#111111':'#ffffff')+'">'+colors[month-1].split(' ')[0].toUpperCase()+'</text></svg>')).png().toBuffer();
+ const payload={content:'@everyone',flags:32768,components:[{type:17,accent_color:palette[month-1],components:[{type:10,content:'# 🚩 COULEUR DU MOIS DE '+months[month-1].toUpperCase()},{type:12,items:[{media:{url:'attachment://couleur.png'}}]},{type:10,content:'**Contrôle des bases actives**\n\n🗺️ Astraeos • Ragnarok • Dragontopia\n\nChaque tribu doit repeindre son drapeau avec la nouvelle couleur du mois.\n\nLes bases dont le drapeau n’est pas actualisé pourront être contrôlées par le staff.'},{type:12,items:[{media:{url:'attachment://drapeau-ark.png'}}]},{type:14,divider:true,spacing:1},{type:10,content:'-# CMD EXTINCTION ARK'}]}],files:[{attachment:banner,name:'couleur.png'},{attachment:Buffer.from(saved.value,'base64'),name:'drapeau-ark.png'}],allowedMentions:{parse:[]}};
+ delete payload.content;
+ payload.components[0].components.unshift({type:10,content:'@everyone'});
+ if(!prior)payload.allowedMentions={parse:['everyone']};
+
  const existing=prior?await channel.messages.fetch(prior.value).catch(()=>null):null;
- const msg=existing?await existing.edit({...payload,attachments:[]}):await channel.send(payload);
+ const msg=existing?await existing.edit({...payload,content:null,embeds:[],attachments:[]}):await channel.send(payload);
  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,msg.id]);
  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key+':revision',revision]);
+ console.log('Monthly flag panel updated',msg.id,revision);
  }finally{monthlyColorBusy=false}
 }
 
