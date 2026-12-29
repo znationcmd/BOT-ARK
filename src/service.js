@@ -136,12 +136,12 @@ async function updateTopServer(ownerUserId,id,input){
 async function deleteTopServer(ownerUserId,id){
  const row=await db.one('UPDATE shared_top_servers SET enabled=FALSE,updated_at=NOW() WHERE id=$1 AND owner_user_id=$2 RETURNING id,name',[String(id),String(ownerUserId)]);if(!row)fail('notFound',404);return {ok:true,...row};
 }
-async function voteTopServer(id,ip,userAgent,userId=''){
+async function voteTopServer(id,ip,userAgent,userId='',nickname=''){
  const server=await db.one('SELECT id FROM shared_top_servers WHERE id=$1 AND enabled=TRUE',[id]);if(!server)fail('notFound',404);
  const voter=userId?sha('discord:'+String(userId)):sha(`${ip||'unknown'}|${userAgent||''}`);
  const bucket=Math.floor(Date.now()/7200000);
- await db.query('ALTER TABLE shared_top_server_votes ADD COLUMN IF NOT EXISTS cmd_voter_id text, ADD COLUMN IF NOT EXISTS cmd_notified_at timestamptz');
- const row=await db.one('INSERT INTO shared_top_server_votes(server_id,voter_hash,vote_bucket,cmd_voter_id) VALUES($1,$2,$3,$4) ON CONFLICT(server_id,voter_hash,vote_bucket) DO NOTHING RETURNING id',[id,voter,bucket,userId?String(userId).slice(0,100):'anonymous']);
+ await db.query('ALTER TABLE shared_top_server_votes ADD COLUMN IF NOT EXISTS cmd_voter_id text, ADD COLUMN IF NOT EXISTS cmd_notified_at timestamptz, ADD COLUMN IF NOT EXISTS cmd_nickname text');
+ const row=await db.one('INSERT INTO shared_top_server_votes(server_id,voter_hash,vote_bucket,cmd_voter_id,cmd_nickname) VALUES($1,$2,$3,$4,$5) ON CONFLICT(server_id,voter_hash,vote_bucket) DO NOTHING RETURNING id',[id,voter,bucket,userId?String(userId).slice(0,100):'anonymous',String(nickname||'').trim().slice(0,40)]);
  const count=await db.one("SELECT COUNT(*)::int AS votes,COUNT(*) FILTER (WHERE created_at>=date_trunc('month',NOW()))::int AS votes_month,COUNT(*) FILTER (WHERE created_at>=NOW()-INTERVAL '24 hours')::int AS votes_24h FROM shared_top_server_votes WHERE server_id=$1",[id]);
  return {accepted:Boolean(row),cooldownSeconds:Math.max(1,Math.ceil(((bucket+1)*7200000-Date.now())/1000)),...count};
 }
