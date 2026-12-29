@@ -56,10 +56,10 @@ function format(d){
 const panelButtons=[['balance','💰 Mon compte'],['tribe','🏠 Ma base'],['shop','🛒 Boutique'],['offers','📦 Offres des joueurs'],['auctions','🔨 Enchères'],['wheel','🎡 Roue de la fortune'],['lottery','🎟️ Loterie'],['mail','📬 Boîte aux lettres'],['history','📜 Historique'],['link','🔗 Lier mon compte'],['summary','🔄 Actualiser']];
 const panel=()=>[panelButtons.slice(0,4),panelButtons.slice(4,8),panelButtons.slice(8)].map(row=>({type:1,components:row.map(([id,label])=>({type:2,style:id==='summary'?1:2,custom_id:prefix+id,label}))}));
 const MARKET_CHANNELS={
- '1423650434509180939':{title:'💰 MON COMPTE — SHOP & AUCTIONS',description:'Consulte ton solde et ton compte ARK. Les informations personnelles sont visibles uniquement par toi.',buttons:[['balance','💰 Mon compte'],['history','📜 Historique'],['link','🔗 Lier mon compte']]},
+ '1423650434509180939':{title:'🏦 BANQUE — MON COMPTE ARK',description:'Consulte ton solde et ton compte ARK. Les informations personnelles sont visibles uniquement par toi.',buttons:[['balance','💰 Mon compte'],['history','📜 Historique'],['link','🔗 Lier mon compte']]},
  '1484160867770699776':{title:'🔨 ENCHÈRES PUBLIQUES — CMD EXTINCTION',description:'Les enchères sont ouvertes à la consultation de tous. Les mises et achats sont traités individuellement.',buttons:[['auctions','🔨 Voir les enchères'],['summary','🔄 Actualiser']]},
  '1435721400747819202':{title:'🎟️ LOTERIE — CMD EXTINCTION',description:'Consulte le jackpot, le prix du ticket et tes participations. Les achats sont privés et soumis à la disponibilité du service.',buttons:[['lottery','🎟️ Voir la loterie']]},
- '1421743545777131602':{title:'🎡 ROUE DE LA FORTUNE & CASINO',description:'Roue de la fortune officielle du marché ARK. Espace casino réservé aux futurs mini-jeux : aucun débit ni gain de Coins tant que le moteur n’est pas opérationnel.',buttons:[['wheel','🎡 Voir la roue']]},
+ '1421743545777131602':{title:'🎡 ROUE DE LA FORTUNE & CASINO',description:'Roue de la fortune officielle du marché ARK. Les tables gratuites de casino sont disponibles dans leur panneau séparé.',buttons:[['wheel','🎡 Voir la roue']]},
  '1424665585735827477':{title:'📦 OFFRES DES JOUEURS & BROCANTE',description:'Consulte les offres et objets proposés par les joueurs. Les transactions sont individuelles et vérifiées par le marché.',buttons:[['offers','📦 Voir les offres'],['shop','🛒 Boutique']]}
 };
 function channelPayload(channelId,d){
@@ -103,7 +103,7 @@ let refreshing=false;
 async function refreshPanels(client){
  if(refreshing||!client?.isReady()||!guildId())return;
  refreshing=true;
- try{const pre='cmd_market_panel:'+guildId()+':';const saved=await db.all('SELECT key FROM ark_system WHERE key LIKE $1',[pre+'%']);for(const row of saved){try{await ensurePanel(client,row.key.slice(pre.length),false)}catch(e){console.warn('CMD Market panel refresh unavailable',e.code||e.name)}}}finally{refreshing=false}
+ try{const pre='cmd_market_panel:'+guildId()+':';const saved=await db.all('SELECT key FROM ark_system WHERE key LIKE $1',[pre+'%']);for(const id of new Set([...Object.keys(MARKET_CHANNELS),...saved.map(row=>row.key.slice(pre.length))])){try{await ensurePanel(client,id,Object.hasOwn(MARKET_CHANNELS,id))}catch(e){console.warn('CMD Market panel refresh unavailable',id,e.code||e.message)}}}finally{refreshing=false}
 }
 const timers=new Map();
 async function run(i,kind,body){
