@@ -319,20 +319,37 @@ async function monthlyColor(client){
 let restartNoticeBusy=false;
 async function restartNotice(client){
  if(restartNoticeBusy||!client?.isReady())return;
- const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
- if(p.hour!=='07'||p.minute!=='57')return;
  restartNoticeBusy=true;
  try{
- const key='ark_restart_notice:'+p.year+'-'+p.month+'-'+p.day;
- if(await db.one('SELECT value FROM ark_system WHERE key=$1',[key]))return;
+ const now=Date.now(),fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+ const parts=t=>Object.fromEntries(fmt.formatToParts(new Date(t)).map(x=>[x.type,x.value]));
+ const p=parts(now);
+ const target=new Date(Date.UTC(+p.year,+p.month-1,+p.day+(+p.hour>=8?1:0),8));
+ let t=target.getTime();
+ for(let i=0;i<3;i++){const q=parts(t);t+=target.getTime()-Date.UTC(+q.year,+q.month-1,+q.day,+q.hour,+q.minute,+q.second);}
+ const restartAt=Math.floor(t/1000),urgent=t-now<=180000;
  const ch=await client.channels.fetch('1461743308798951525');
  if(ch.guildId!=='1413520544657313904'||!ch.isTextBased())return;
- const restartAt=Math.floor(Date.now()/60000)*60+180;
- const payload={content:'@everyone',embeds:[{title:'⚠️ REDÉMARRAGE DES SERVEURS DANS 3 MINUTES',description:'🗺️ Astraeos • Ragnarok • Dragontopia\n\n🔄 Redémarrage programmé à 08h00.\n⏳ Temps restant : <t:'+restartAt+':R>\n\nMettez vos personnages et vos dinos en sécurité avant le redémarrage.',color:0xe74c3c,footer:{text:'CMD EXTINCTION ARK'}}],allowedMentions:{parse:['everyone']}};
+ const key='ark_restart_notice:panel',stateKey=key+':state',state=restartAt+':'+urgent;
+ const prior=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
+ const previous=await db.one('SELECT value FROM ark_system WHERE key=$1',[stateKey]);
+ const existing=prior?await ch.messages.fetch(prior.value).catch(()=>null):null;
+ if(!existing||previous?.value!==state){
+ const payload={embeds:[{title:urgent?'⚠️ REDÉMARRAGE IMMINENT':'🔄 PROCHAIN REDÉMARRAGE DES SERVEURS',description:'🟢 Astraeos — Omega\n🔴 Ragnarok — Primal Chaos\n🔵 Dragontopia\n\n⏳ Temps restant : <t:'+restartAt+':R>\n📅 Redémarrage : <t:'+restartAt+':F>\n\nMettez vos personnages et vos dinos en sécurité avant le redémarrage.',color:urgent?0xe74c3c:0x3498db,footer:{text:'CMD EXTINCTION ARK'}}],allowedMentions:{parse:[]}};
  try{await require('./panel-photo').decorate(ch,'1484156072770932756',payload);}catch(e){console.warn('ARK restart image unavailable',e.message);}
- const msg=await ch.send(payload);
- await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[key,msg.id]);
- console.log('ARK restart notice sent',msg.id);
+ const msg=existing?await existing.edit({...payload,attachments:[]}):await ch.send(payload);
+ await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,msg.id]);
+ await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[stateKey,state]);
+ if(!existing)await msg.pin().catch(()=>{});
+ console.log('ARK restart panel updated',msg.id);
+ }
+ if(urgent){
+ const alert='ark_restart_notice:alert:'+restartAt;
+ if(!await db.one('SELECT value FROM ark_system WHERE key=$1',[alert])){
+ const msg=await ch.send({content:'@everyone ⚠️ Redémarrage des trois serveurs <t:'+restartAt+':R> !',allowedMentions:{parse:['everyone']}});
+ await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[alert,msg.id]);
+ }
+ }
  }finally{restartNoticeBusy=false;}
 }
 
