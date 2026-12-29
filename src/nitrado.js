@@ -67,7 +67,11 @@ async function restartScheduleProbe(){
  try{
  const gs=(await api(token,'/services/'+id+'/gameservers')).gameserver;
  const map=statusMap(gs);
- const data=await api(token,'/services/'+id+'/gameservers/tasks');
+ let data=null;
+ for(const suffix of ['/gameservers/automated_tasks','/gameservers/scheduled_tasks','/gameservers/cronjobs','/tasks','/scheduled_tasks']){
+ try{data=await api(token,'/services/'+id+suffix);console.log('ARK schedule endpoint',id,suffix,Object.keys(data));break;}catch(e){console.warn('ARK schedule endpoint',id,suffix,e.code||e.name);}
+ }
+ if(!data){console.log('ARK schedule metadata',id,map,Object.keys(gs||{}),Object.keys(gs?.settings||{}));continue;}
  const tasks=Array.isArray(data)?data:(data.tasks||data.scheduled_tasks||[]);
  console.log('ARK schedule probe',JSON.stringify({id,map,keys:Object.keys(data),tasks:Array.isArray(tasks)?tasks.map(x=>Object.fromEntries(Object.entries(x).filter(([k,v])=>/^(id|type|action|name|enabled|active|time|hour|minute|days|interval|schedule|cron|next_run|next_execution|timezone|timestamp)$/i.test(k)&&['string','number','boolean'].includes(typeof v)))):[]}));
  }catch(e){console.warn('ARK schedule probe',id,e.code||e.name);}
