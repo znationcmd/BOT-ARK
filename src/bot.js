@@ -278,7 +278,7 @@ async function monthlyColor(client){
  const months=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
  const channel=await client.channels.fetch('1430126331575926824');
  if(channel.guildId!=='1413520544657313904'||!channel.isTextBased())return;
- const msg=await channel.send({content:'@everyone\n\n**Couleur du mois de '+months[month-1]+'**\n\n'+colors[month-1],allowedMentions:{parse:['everyone']}});
+ const msg=await channel.send({content:'@everyone\n\n**Couleur du mois de '+months[month-1]+'**\n\n'+colors[month-1]+'\n\n🚩 **Contrôle des bases actives**\nAstraeos • Ragnarok • Dragontopia\nChaque tribu doit repeindre elle-même le drapeau de sa base avec la couleur du mois. Les drapeaux non actualisés pourront faire l’objet d’un contrôle par le staff.',allowedMentions:{parse:['everyone']}});
  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[key,msg.id]);
  }finally{monthlyColorBusy=false}
 }
