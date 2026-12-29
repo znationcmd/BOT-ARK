@@ -95,15 +95,18 @@ function topImage(value){const s=String(value??'').trim();if(s.startsWith('data:
 function topUrl(value){const s=topOptional(value,500);if(s&&!/^https?:\/\//i.test(s))fail('invalidInput',400);return s}
 function officialSource(value){return ['DAYZ GATE','BOT ARK','EXTINCTION ++ RSS','CMD TOP SERVEUR','CMD Top Serveur'].includes(String(value||''))}
 async function topServers(filters={}){
+ await db.query("CREATE TABLE IF NOT EXISTS cmd_top_reviews (server_id text NOT NULL,user_id text NOT NULL,author text NOT NULL,stars integer NOT NULL CHECK(stars BETWEEN 1 AND 5),comment text NOT NULL,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(server_id,user_id))");
  const args=[],where=['s.enabled=TRUE'];
  if(filters.id){args.push(String(filters.id));where.push('s.id=$'+args.length)}
  if(filters.game){args.push(String(filters.game).trim().toLowerCase());where.push('LOWER(s.game)=$'+args.length)}
  if(filters.q){args.push('%'+String(filters.q).trim().toLowerCase().slice(0,100)+'%');where.push("(LOWER(s.name) LIKE $"+args.length+" OR LOWER(s.description) LIKE $"+args.length+" OR LOWER(s.game) LIKE $"+args.length+")")}
  const sort=String(filters.sort||'monthly');
- const order=sort==='daily'?'votes_24h DESC,votes_month DESC,votes DESC':sort==='votes'?'votes DESC,votes_month DESC':sort==='new'?'s.created_at DESC':sort==='clicks'?'clicks_month DESC,votes_month DESC':'votes_month DESC,votes_24h DESC,votes DESC';
+ const order=sort==='rating'?'rating DESC,review_count DESC,votes_month DESC':sort==='daily'?'votes_24h DESC,votes_month DESC,votes DESC':sort==='votes'?'votes DESC,votes_month DESC':sort==='new'?'s.created_at DESC':sort==='clicks'?'clicks_month DESC,votes_month DESC':'votes_month DESC,votes_24h DESC,votes DESC';
  const limit=Math.max(1,Math.min(100,Number(filters.limit)||100));args.push(limit);
  return db.all(`SELECT s.id,s.guild_id,s.owner_user_id,s.name,s.game,s.map,s.platform,s.address,s.website,s.discord_url,s.description,s.image_url,s.source_bot,s.verified,s.created_at,s.updated_at,
-  COUNT(DISTINCT v.id)::int AS votes,
+  (SELECT coalesce(avg(r.stars),0)::float FROM cmd_top_reviews r WHERE r.server_id=s.id) AS rating,
+ (SELECT count(*)::int FROM cmd_top_reviews r WHERE r.server_id=s.id) AS review_count,
+ COUNT(DISTINCT v.id)::int AS votes,
   COUNT(DISTINCT v.id) FILTER (WHERE v.created_at>=date_trunc('month',NOW()))::int AS votes_month,
   COUNT(DISTINCT v.id) FILTER (WHERE v.created_at>=NOW()-INTERVAL '24 hours')::int AS votes_24h,
   COUNT(DISTINCT vi.id)::int AS clicks,
