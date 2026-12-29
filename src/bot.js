@@ -264,6 +264,25 @@ let auditRunning=false;
 async function flushAudit(){if(auditRunning||!client?.isReady())return;auditRunning=true;try{const rows=await db.all("SELECT a.*,g.config->>'audit_channel_id' AS channel FROM ark_audit a JOIN ark_guilds g ON g.id=a.guild_id WHERE a.discord_sent=false AND a.created_at>NOW()-INTERVAL '1 day' AND COALESCE(g.config->>'audit_channel_id','')<>'' ORDER BY a.id LIMIT 20");for(const row of rows){try{const channel=await client.channels.fetch(row.channel);if(channel?.guildId!==row.guild_id||!channel.isTextBased())continue;await channel.send({content:`**BOT ARK · ${row.action}**\n${row.actor} · ${new Date(row.created_at).toISOString()}`,allowedMentions:{parse:[]}});await db.query('UPDATE ark_audit SET discord_sent=true WHERE id=$1',[row.id]);}catch(e){console.error('Journal Discord :',e.code||e.name)}}}finally{auditRunning=false}}
 const auditTimer=setInterval(()=>flushAudit().catch(()=>{}),60000);auditTimer.unref();
 const marketPanelTimer=setInterval(()=>{passwordPanel.ensure(client,db).catch(()=>{});whitelistPanel.ensure(client,db).catch(e=>console.warn('ARK whitelist refresh',e.code||e.message||e.name));cmdMarket.refreshPanels(client).catch(()=>{});tribeDiscord.sync(client,cmdMarket.request).catch(()=>{})},120000);marketPanelTimer.unref();
-const moduleTimer=setInterval(()=>{modules.tick(client).catch(()=>{});extinctionCasino.panel(client).catch(e=>console.warn('Casino panel',e.message));extinctionDuel.panels(client).catch(e=>console.warn('Duel panels',e.message));extinctionGiveaway.tick(client).catch(e=>console.warn('Extinction giveaway',e.message));extinctionLottery.tick(client).catch(e=>console.warn('Extinction lottery',e.message))},60000);moduleTimer.unref();
+
+let monthlyColorBusy=false;
+async function monthlyColor(client){
+ if(monthlyColorBusy||!client.isReady())return;
+ monthlyColorBusy=true;
+ try{
+ const parts=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',year:'numeric',month:'numeric'}).formatToParts(new Date());
+ const year=parts.find(x=>x.type==='year').value,month=Number(parts.find(x=>x.type==='month').value);
+ const key='cmd_monthly_color:'+year+'-'+month;
+ if(await db.one('SELECT value FROM ark_system WHERE key=$1',[key]))return;
+ const colors=['Bleu 🔵','Rouge 🔴','Violet 🟣','Jaune 🟡','Orange 🟠','Rose 🩷','Blanc ⚪','Turquoise 🩵','Marron 🟤','Noir ⚫','Gris 🩶','Vert 🟢'];
+ const months=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+ const channel=await client.channels.fetch('1430126331575926824');
+ if(channel.guildId!=='1413520544657313904'||!channel.isTextBased())return;
+ const msg=await channel.send({content:'@everyone\n\n**Couleur du mois de '+months[month-1]+'**\n\n'+colors[month-1],allowedMentions:{parse:['everyone']}});
+ await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[key,msg.id]);
+ }finally{monthlyColorBusy=false}
+}
+
+const moduleTimer=setInterval(()=>{monthlyColor(client).catch(e=>console.warn('Monthly color',e.message));modules.tick(client).catch(()=>{});extinctionCasino.panel(client).catch(e=>console.warn('Casino panel',e.message));extinctionDuel.panels(client).catch(e=>console.warn('Duel panels',e.message));extinctionGiveaway.tick(client).catch(e=>console.warn('Extinction giveaway',e.message));extinctionLottery.tick(client).catch(e=>console.warn('Extinction lottery',e.message))},60000);moduleTimer.unref();
 module.exports={start,status,tribePermissions,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{stopRiddles();stopJokes();stopVotes();clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
 
