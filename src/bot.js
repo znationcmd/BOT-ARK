@@ -289,13 +289,20 @@ async function monthlyColor(client){
  saved={value:png.toString('base64')};
  console.log('Monthly flag persisted',png.length);
  }
- if(await db.one('SELECT value FROM ark_system WHERE key=$1',[key]))return;
+ const revision='flag-embed-v1';
+ const prior=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
+ const rev=await db.one('SELECT value FROM ark_system WHERE key=$1',[key+':revision']);
+ if(prior&&rev?.value===revision)return;
  const colors=['Bleu 🔵','Rouge 🔴','Violet 🟣','Jaune 🟡','Orange 🟠','Rose 🩷','Blanc ⚪','Turquoise 🩵','Marron 🟤','Noir ⚫','Gris 🩶','Vert 🟢'];
+ const palette=[0x174ebc,0xe53935,0x8e44ad,0xf1c40f,0xe67e22,0xe91e63,0xffffff,0x1abc9c,0x795548,0x222222,0x95a5a6,0x2ecc71];
  const months=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
  const channel=await client.channels.fetch('1430126331575926824');
  if(channel.guildId!=='1413520544657313904'||!channel.isTextBased())return;
- const msg=await channel.send({content:'@everyone\n\n**Couleur du mois de '+months[month-1]+'**\n\n'+colors[month-1]+'\n\n🚩 **Contrôle des bases actives**\nAstraeos • Ragnarok • Dragontopia\nChaque tribu doit repeindre elle-même le drapeau de sa base avec la couleur du mois. Les drapeaux non actualisés pourront faire l’objet d’un contrôle par le staff.',files:[{attachment:Buffer.from(saved.value,'base64'),name:'drapeau-ark.png'}],allowedMentions:{parse:['everyone']}});
- await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[key,msg.id]);
+ const payload={content:'@everyone',embeds:[{title:'🚩 COULEUR DU MOIS DE '+months[month-1].toUpperCase(),color:palette[month-1],description:'## '+colors[month-1].toUpperCase()+'\n\n**Contrôle des bases actives**\n🗺️ Astraeos • Ragnarok • Dragontopia\n\nChaque tribu doit repeindre son drapeau avec la couleur du mois.\n\nLes bases dont le drapeau n’est pas actualisé pourront être contrôlées par le staff.',image:{url:'attachment://drapeau-ark.png'},footer:{text:'CMD EXTINCTION ARK'}}],files:[{attachment:Buffer.from(saved.value,'base64'),name:'drapeau-ark.png'}],allowedMentions:{parse:prior?[]:['everyone']}};
+ const existing=prior?await channel.messages.fetch(prior.value).catch(()=>null):null;
+ const msg=existing?await existing.edit({...payload,attachments:[]}):await channel.send(payload);
+ await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,msg.id]);
+ await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key+':revision',revision]);
  }finally{monthlyColorBusy=false}
 }
 
