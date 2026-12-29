@@ -2646,7 +2646,8 @@ async function handle(req, env) {
     // version 8r: header field index 8 = database balances of the players in this request "id=balance,id=balance"
     // (same condition as index 7: only for game versions that send cfgIhr; always present then, empty without players)
     if (onl) {
-      const kb = ids.length ? (await env.DB.prepare(`SELECT player, coins FROM accounts WHERE player IN (${ids.map(() => "?").join(",")})`).bind(...ids).all()).results : [];
+      const kb = ids.length ? (await env.DB.prepare(`SELECT player, coins FROM accounts WHERE player IN (${ids.map(() => "?").join(",")}) AND (coins<>0 OR EXISTS (SELECT 1 FROM ledger l WHERE l.player=accounts.player))`).bind(...ids).all()).results : [];
+      console.log("[COINS_HEARTBEAT]", JSON.stringify({server:clean(server),online:ids.length,balances:kb.length,positive:kb.filter(x=>num(x.coins)>0).length}));
       rohs.push(kb.map((x) => `${String(x.player).replace(/[=,]/g, " ")}=${round2(num(x.coins))}`).join(","));
     }
     const aufr = t - letztesAufraeumen > 60;   // version 8p: clean-up at most once a minute per worker instance
