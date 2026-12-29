@@ -125,7 +125,7 @@ async function saveTopServer(actor,input){
  ON CONFLICT(id) DO UPDATE SET guild_id=EXCLUDED.guild_id,owner_user_id=EXCLUDED.owner_user_id,name=EXCLUDED.name,game=EXCLUDED.game,map=EXCLUDED.map,platform=EXCLUDED.platform,address=EXCLUDED.address,website=EXCLUDED.website,discord_url=EXCLUDED.discord_url,description=EXCLUDED.description,image_url=EXCLUDED.image_url,source_bot=EXCLUDED.source_bot,verified=EXCLUDED.verified,enabled=TRUE,updated_at=NOW()
  RETURNING *`,[id,guildId,ownerUserId,name,game,map,platform,address,website,discord,description,image,source,verified]);
 }
-async function ownerTopServers(ownerUserId){return db.all('SELECT * FROM shared_top_servers WHERE owner_user_id=$1 ORDER BY updated_at DESC',[topText(ownerUserId,40)])}
+async function ownerTopServers(ownerUserId){return db.all('SELECT * FROM shared_top_servers WHERE owner_user_id=$1 AND enabled=TRUE ORDER BY updated_at DESC',[topText(ownerUserId,40)])}
 async function updateTopServer(ownerUserId,id,input){
  const current=await db.one('SELECT * FROM shared_top_servers WHERE id=$1 AND owner_user_id=$2',[String(id),String(ownerUserId)]);if(!current)fail('notFound',404);
  return saveTopServer(ownerUserId,{...current,...input,id:current.id,owner_user_id:current.owner_user_id,guild_id:input.guild_id??current.guild_id,source_bot:current.source_bot,verified:current.verified});
