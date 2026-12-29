@@ -23,11 +23,11 @@ async function cmdTick(ch,client,db,recent,current){
 }
 async function notifyVotes(client,db){
  await db.query('ALTER TABLE shared_top_server_votes ADD COLUMN IF NOT EXISTS cmd_voter_id text, ADD COLUMN IF NOT EXISTS cmd_notified_at timestamptz, ADD COLUMN IF NOT EXISTS cmd_nickname text');
- const rows=await db.all("SELECT id,cmd_voter_id,cmd_nickname,created_at FROM shared_top_server_votes WHERE server_id=$1 AND cmd_voter_id IS NOT NULL AND cmd_notified_at IS NULL ORDER BY created_at LIMIT 50",['4e2a2bad-89a4-4b37-93be-9de6b8b20185']);
+ const rows=await db.all("SELECT id,server_id,cmd_voter_id,cmd_nickname,created_at FROM shared_top_server_votes WHERE server_id IN ($1,$2) AND cmd_voter_id IS NOT NULL AND cmd_notified_at IS NULL ORDER BY created_at LIMIT 50",['4e2a2bad-89a4-4b37-93be-9de6b8b20185','0d72a228-7ad2-4fe9-9bb1-249076c5fcd9']);
  if(!rows.length)return;
- const webhook=process.env.CMD_TOP_VOTE_WEBHOOK_URL;
- if(!webhook)return;
  for(const v of rows){
+ const webhook=v.server_id==='0d72a228-7ad2-4fe9-9bb1-249076c5fcd9'?process.env.CMD_TOP_DAYZ_VOTE_WEBHOOK_URL:process.env.CMD_TOP_VOTE_WEBHOOK_URL;
+ if(!webhook)continue;
  let name='Un joueur';
  if(/^\d{17,20}$/.test(v.cmd_voter_id)){const user=await client.users.fetch(v.cmd_voter_id).catch(()=>null);name=user?.globalName||user?.username||'Un joueur';}
  else if(v.cmd_voter_id.startsWith('sphere:'))name='Membre CMD SPHERE';
