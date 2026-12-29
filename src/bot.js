@@ -343,7 +343,7 @@ async function restartNotice(client){
  const gif=await sharp(Buffer.concat(frames),{raw:{width:meta.width,height:meta.height*frames.length,channels:3,pageHeight:meta.height}}).gif({delay:Array(60).fill(1000),loop:1,colours:128,dither:0,effort:1}).toBuffer();
 
  const urgent=ordered.filter(r=>r.next&&r.next-now<=180000&&r.next>now);
- const payload={embeds:[{title:'🔄 PROCHAINS REDÉMARRAGES',description:ordered.map(r=>names[r.map]+' : '+(r.next?'<t:'+Math.floor(r.next/1000)+':R> • <t:'+Math.floor(r.next/1000)+':t>':'Horaire indisponible')).join('\n'),color:urgent.length?0xe74c3c:0x7949dd,image:{url:'attachment://restart.gif'},footer:{text:'Planning Nitrado • Actualisation toutes les minutes'}}],files:[{attachment:gif,name:'restart.gif'}],allowedMentions:{parse:[]}};
+ const payload={embeds:[{title:'🔄 PROCHAINS REDÉMARRAGES',color:urgent.length?0xe74c3c:0x7949dd,image:{url:'attachment://restart.gif'},footer:{text:'Planning Nitrado • Actualisation toutes les minutes'}}],files:[{attachment:gif,name:'restart.gif'}],allowedMentions:{parse:[]}};
  const key='ark_restart_notice:panel',prior=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
  const existing=prior?await ch.messages.fetch(prior.value).catch(()=>null):null;
  const msg=existing?await existing.edit({...payload,attachments:[]}):await ch.send(payload);
