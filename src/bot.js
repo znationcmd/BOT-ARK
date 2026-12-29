@@ -278,7 +278,7 @@ async function monthlyColor(client){
  if(!saved){
  const ch=await client.channels.fetch('1430126331575926824');
  const messages=await ch.messages.fetch({limit:100});
- const attachment=messages.flatMap(m=>[...m.attachments.values()]).find(a=>a.id==='1587349360788906064');
+ const attachment=Array.from(messages.values()).flatMap(m=>Array.from(m.attachments.values())).find(a=>a.id==='1587349360788906064');
  if(!attachment)throw Error('Monthly flag attachment not found');
  const res=await fetch(attachment.url,{signal:AbortSignal.timeout(15000)});
  if(!res.ok)throw Error('Monthly flag download '+res.status);
