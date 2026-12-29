@@ -13,9 +13,22 @@ async function state(){await db.query('INSERT INTO ark_system(key,value) VALUES(
 const save=s=>db.query('UPDATE ark_system SET value=$2 WHERE key=$1',[key,JSON.stringify(s)]);
 const sharp=require('sharp');
 const artCache=new Map();
+async function actualArt(s){
+ const cards=s.round%2===0;
+ if(cards){const row=await db.one('SELECT value FROM ark_system WHERE key=$1',['extinction_duel_v1:official-logo-png']);if(row){let raw=row.value;try{raw=JSON.parse(raw)}catch{};return sharp(Buffer.from(raw,'base64')).resize(900,900,{fit:'contain',background:'#08111a'}).png().toBuffer()}}
+ const name=prize(s);
+ if(!['Rex','Argentavis'].includes(name))return null;
+ const api='https://ark.wiki.gg/api.php?action=query&titles='+encodeURIComponent(name)+'&prop=pageimages&piprop=original&format=json';
+ const r=await fetch(api,{signal:AbortSignal.timeout(6000),headers:{'User-Agent':'CMD Extinction ARK giveaway/1.0'}});if(!r.ok)return null;
+ const data=await r.json();const url=Object.values(data.query?.pages||{})[0]?.original?.source;
+ if(!url||!/^https:\/\/[^/]*wiki\.gg\//.test(url))return null;
+ const photo=await fetch(url,{signal:AbortSignal.timeout(6000)});if(!photo.ok)return null;
+ const bytes=Buffer.from(await photo.arrayBuffer());if(bytes.length>10000000)return null;
+ return sharp(bytes).resize(900,900,{fit:'contain',background:'#08111a'}).png().toBuffer();
+}
 async function banner(s){
  const lot=prize(s),cards=s.round%2===0;
- if(artCache.has(lot))return artCache.get(lot);
+ if(artCache.has(lot))return artCache.get(lot);try{const photo=await actualArt(s);if(photo){artCache.set(lot,photo);return photo}}catch(e){console.warn('Giveaway artwork unavailable',e.message)}
  const color=cards?'#e7c56a':'#39dfcf';
  const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
  const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="360"><defs><linearGradient id="bg"><stop stop-color="#08111a"/><stop offset="1" stop-color="#243b40"/></linearGradient></defs><rect width="1080" height="360" fill="url(#bg)"/><rect x="12" y="12" width="1056" height="336" rx="20" fill="none" stroke="'+color+'" stroke-width="4"/><path d="M30 80V30H90 M990 30H1050V80 M30 280V330H90 M990 330H1050V280" stroke="#f1dfab" stroke-width="7" fill="none"/><g font-family="DejaVu Sans,sans-serif" text-anchor="middle"><text x="690" y="77" font-size="24" fill="'+color+'" letter-spacing="3">CMD EXTINCTION ARK</text><text x="690" y="143" font-size="48" font-weight="bold" fill="#ffffff">GIVEAWAY</text><path d="M380 169H1000" stroke="'+color+'"/><text x="690" y="224" font-size="28" font-weight="bold" fill="'+color+'">'+esc(lot)+'</text><text x="690" y="285" font-size="23" fill="#dbe8eb">CONCOURS GRATUIT • 15 JOURS</text></g></svg>');
