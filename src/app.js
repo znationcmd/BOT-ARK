@@ -120,7 +120,7 @@ function app(){
  route('patch','/api/top-servers/:id',async(req,res)=>{if(!topWrite(req))fail('forbidden',403);res.json(await s.updateTopServer(String(req.body.owner_user_id||''),req.params.id,req.body||{}))});
  route('post','/api/top-servers/:id/remove',async(req,res)=>{if(!topWrite(req))fail('forbidden',403);res.json(await s.deleteTopServer(String(req.body?.owner_user_id||''),req.params.id))});
  route('delete','/api/top-servers/:id',async(req,res)=>{if(!topWrite(req))fail('forbidden',403);res.json(await s.deleteTopServer(String(req.body.owner_user_id||''),req.params.id))});
- route('post','/api/top-servers/:id/vote',async(req,res)=>res.json(await s.voteTopServer(req.params.id,req.ip,req.get('user-agent')||'',req.body?.user_id||'')));
+ route('post','/api/top-servers/:id/vote',async(req,res)=>res.json(await s.voteTopServer(req.params.id,req.ip,req.get('user-agent')||'',req.body?.user_id||'',req.body?.nickname||'')));
  route('post','/api/top-servers/:id/visit',async(req,res)=>res.json(await s.visitTopServer(req.params.id,req.ip,req.get('user-agent')||'')));
  route('post','/api/file-validator',login,staff,async(req,res)=>res.json(fileValidator.validateFile(String(req.body.filename||''),String(req.body.content||''))));
  route('get','/api/premium/plans',async(req,res)=>res.json({paypalUrl:premium.PAYPAL_URL,plans:premium.PLANS}));
