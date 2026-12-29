@@ -181,7 +181,7 @@ function arkArchivePanel(t,a){return {embeds:[{title:'🔒 BOT ARK — TICKET FE
 async function arkArchiveAction(i){if(!i.customId?.startsWith('arkarchive:'))return false;if(!i.memberPermissions?.has(P.Administrator)||i.channelId!=='1413834879044419655'){await i.reply({content:'Admin uniquement.',flags:MessageFlags.Ephemeral});return true;}const [,action,id,p]=i.customId.split(':');if(action==='hide'){await i.deferUpdate();await i.deleteReply();return true;}if(action==='reason'){await i.showModal({custom_id:'arkarchive:edit:'+id,title:'Modifier le motif',components:[{type:1,components:[{type:4,custom_id:'reason',label:'Motif',style:2,required:false,max_length:500}]}]});return true;}if(action==='view'&&i.message?.flags?.has(64))await i.deferUpdate();else await i.deferReply({flags:MessageFlags.Ephemeral});try{const t=await db.one("SELECT * FROM ark_tickets WHERE guild_id=$1 AND id=$2",[i.guildId,id]);const a=await db.one("SELECT * FROM ark_ticket_archives WHERE guild_id=$1 AND ticket_id=$2",[i.guildId,id]);if(!t||!a)throw Error('Archive introuvable');const hide={type:2,style:4,label:'Fermer',custom_id:'arkarchive:hide'};if(action==='download'){const bytes=Buffer.from(JSON.stringify({ticket:t.id,subject:t.title,...a},null,2));if(bytes.length>7000000)throw Error('Archive trop volumineuse');await i.editReply({content:'Historique privé',files:[{attachment:bytes,name:'ticket-'+id+'.json'}],components:[{type:1,components:[hide]}]});}else if(action==='view'){const chunks=[];for(const m of a.transcript){const line=m.author+' — '+m.date+'\n'+m.content+'\n'+(m.attachments||[]).map(x=>'Pièce jointe : '+x.name).join('\n');for(let j=0;j<line.length;j+=1400)chunks.push(line.slice(j,j+1400));}const page=Math.max(0,Math.min(chunks.length-1,Number(p)||0));await i.editReply({embeds:[{title:'BOT ARK — Conversation',description:chunks[page]||'Historique vide',footer:{text:'Page '+(page+1)+' / '+Math.max(1,chunks.length)}}],components:[{type:1,components:[{type:2,style:2,label:'Précédent',custom_id:'arkarchive:view:'+id+':'+Math.max(0,page-1),disabled:page===0},{type:2,style:2,label:'Suivant',custom_id:'arkarchive:view:'+id+':'+(page+1),disabled:page>=chunks.length-1},hide]}],allowedMentions:{parse:[]}});}else if(action==='edit'){const reason=i.fields.getTextInputValue('reason')||'Aucun motif';await db.query('UPDATE ark_ticket_archives SET reason=$3 WHERE guild_id=$1 AND ticket_id=$2',[i.guildId,id,reason]);const msgs=await i.channel.messages.fetch({limit:100});const msg=msgs.find(m=>m.author.id===client.user.id&&m.components.some(r=>r.components.some(b=>b.customId==='arkarchive:view:'+id)));if(msg)await msg.edit({...await arkArchiveRender(t,{...a,reason}),attachments:[]});await i.editReply('Motif modifié.');}else if(action==='reopen'){if(t.status!=='closed')throw Error('Ticket déjà ouvert');const row=await s.openTicket(i.guildId,t.user_id,t.title);const opened=await createTicketChannel(row);if(!opened.channel_id)throw Error('Salon indisponible');await i.editReply('Ticket réouvert : <#'+opened.channel_id+'>. Historique précédent conservé.');}else throw Error('Action inconnue');}catch(e){await i.editReply('Action impossible : '+String(e.message).slice(0,150));}return true;}
 async function migrateArkClosed(){const log=await client.channels.fetch('1413834879044419655');if(!log?.isTextBased())return;const rows=await db.all("SELECT t.*,a.closed_by,a.reason FROM ark_tickets t JOIN ark_ticket_archives a ON a.ticket_id=t.id AND a.guild_id=t.guild_id WHERE t.guild_id=$1 AND t.status='closed'",[log.guildId]);const msgs=await log.messages.fetch({limit:100});for(const t of rows){const m=msgs.find(m=>m.author.id===client.user.id&&(m.embeds[0]?.title==='🔒 Ticket fermé · #'+t.id||m.components.some(r=>r.components.some(b=>b.customId==='arkarchive:view:'+t.id))));if(!m)continue;await m.edit({...await arkArchiveRender(t,t),attachments:[]});if(t.channel_id){const ch=await log.guild.channels.fetch(t.channel_id).catch(()=>null);if(ch?.type===ChannelType.GuildText&&ch.parentId==='1413834741739687978'&&ch.name==='closed-'+t.id)await ch.delete('Ticket archivé');}}}
 // Ticket FAQ/Neuria: only fixed, non-private generic topics leave Discord.
-const supportGuild='1413520544657313904',supportBusy=new Set();
+const supportGuild='1413520544657313904',supportBusy=new Set(),supportModelBusy=new Set();
 const supportButton={type:1,components:[{type:2,style:2,custom_id:'ark-support:human',label:'Appeler un administrateur',emoji:{name:'👮'}}]};
 const supportKey=t=>'ark_ticket_ai:'+t.guild_id+':'+t.id;
 async function supportMode(t){return (await db.one('SELECT value FROM ark_system WHERE key=$1',[supportKey(t)]))?.value||'ai';}
@@ -207,10 +207,11 @@ function supportTopic(text){
  if(/\b(?:mot de passe|password)\b/i.test(q)&&/trouv|ou\b|comment|obtenir|voir|acces|quel|connait|connexion/i.test(q)&&!/admin|staff|humain|moderateur|contourn|hack|pirat|voler|changer|reinitialis|reset/i.test(q)){
  return ['password-location',null,'Pour trouver le mot de passe du serveur, valide d’abord le règlement dans <#1413831016191365140>. Ensuite ouvre <#1417083558052499538> et utilise le bouton pour obtenir le mot de passe en privé. Si tu as déjà validé le règlement mais que le salon reste inaccessible, clique sur Appeler un administrateur. Ne partage jamais le mot de passe.'];
  }
- if(/admin|moderateur|humain|staff|plainte|harcel|insult|vol(?:e|er|s)?\b|arnaque|trich|fraud|banni|ban\b|sanction|abus|rembours|paiement|don\b|argent reel|carte bancaire|mot de passe|password|token|secret|email|eos|steamid|compte|code\b|identifiant|pirat|perdu|perte|disparu|manquant|marche pas|fonctionne pas|ne fonctionne|impossible|bug|crash|bloqu|probleme|erreur|reset|supprim|restitu|recuper|pas recu|n.a pas recu|0 coin/i.test(q))return null;
+ if(/admin|moderateur|humain|staff|plainte|harcel|insult|vol(?:e|er|s)?\b|arnaque|trich|fraud|banni|ban\b|sanction|abus|rembours|paiement|don\b|argent reel|carte bancaire|mot de passe|password|token|secret|email|eos|steamid|compte|code\b|identifiant|pirat|perdu|perte|disparu|manquant|marche pas|fonctionne pas|ne fonctionne|ne peux pas|peux pas|n.arrive pas|impossible|bug|crash|bloqu|probleme|erreur|reset|supprim|restitu|recuper|pas recu|n.a pas recu|0 coin/i.test(q))return null;
  const matches=[
+ ['join-server',/\b(?:rejoindre|se connecter|connexion|entrer|acceder)\b/i,'Pour rejoindre CMD VALHALLA EXTINCTION, lance ARK: Survival Ascended, ouvre la liste des serveurs non officiels et recherche VALHALLA EXTINCTION. Choisis Astraeos (Omega), Ragnarok (Primal Chaos) ou Dragontopia. Valide le règlement dans <#1413831016191365140> et récupère le mot de passe en privé dans <#1417083558052499538>. Les personnages sont séparés par carte. Si tu ne trouves pas le serveur, indique ta plateforme au staff via le bouton ci-dessous.'],
  ['starter',/\b(?:starter|kit de depart|kit debutant)\b/i,'Un starter est prévu par joueur et par carte, adapté aux mods de la carte. Pour une livraison ou un starter non reçu, un administrateur doit vérifier la situation.'],
- ['rules',/\b(?:reglement|regles|rejoindre|arriver|acces au discord)\b/i,'Lis et valide le règlement Discord dans <#1413831016191365140>. Respecte les joueurs et les règles de tribu. Pour les accès au jeu ou les demandes individuelles, un administrateur peut t’aider.'],
+ ['rules',/\b(?:reglement|regles|arriver|acces au discord)\b/i,'Lis et valide le règlement Discord dans <#1413831016191365140>. Respecte les joueurs et les règles de tribu. Pour les accès au jeu ou les demandes individuelles, un administrateur peut t’aider.'],
  ['coffre',/\b(?:coffre|recompenses?|cadeaux?)\b/i,'Le Coffre Extinction permet de réclamer des récompenses. Connecte-toi sur la carte concernée avant de réclamer. En cas de récompense non reçue, contacte le staff.'],
  ['vote',/\b(?:vote|voter)\b/i,'Tu peux voter pour le serveur : https://top-serveurs.net/arksa/vote/ark-extinction-pve-cross-play.'],
  ['restart',/\b(?:redemarrage|redemarrer|restart|maintenance|statut)\b/i,'Les annonces de redémarrage sont dans <#1461743308798951525>, et les maintenances Nitrado dans <#1497973998959591637>. Le bot n’effectue aucune action serveur depuis ce ticket.'],
@@ -221,6 +222,7 @@ function supportTopic(text){
  ];
  const hits=matches.filter(t=>t[1].test(q));
  // Map names are contextual qualifiers, not a second question.
+ const joining=hits.find(t=>t[0]==='join-server');if(joining)return joining;
  const specific=hits.filter(t=>t[0]!=='maps');
  return specific.length===1?specific[0]:specific.length===0&&hits.length===1?hits[0]:null;
 }
@@ -248,15 +250,32 @@ async function supportReply(m,t,cfg,staff){
  if(/^(?:merci(?: beaucoup)?|ok(?:ay)?|d'accord|super|parfait|bonjour|salut|hello)[!. ]*$/i.test(content)){await m.reply({content:/^(bonjour|salut|hello)/i.test(content)?'Bonjour ! Décris ta demande, je vais t’aider.':'Avec plaisir ! Si tu as besoin d’autre chose, je suis là.',components:[supportButton],allowedMentions:{parse:[],repliedUser:false}});return;}
  const topic=m.attachments.size?null:supportTopic(content);
  if(!topic){await supportEscalate(m.channel,m.guild,t,cfg,'Cette demande nécessite une vérification humaine.');return;}
- await m.channel.sendTyping().catch(()=>{});
- const reply=await supportNeuria(topic);
  if(!await supportOpen(t)||await supportMode(t)!=='ai')return;
- const payload={embeds:[{title:'🤖 '+(reply?'CMD NEURIA':'Support CMD EXTINCTION'),description:topic[2],color:0x38bfc4,footer:{text:'Réponse automatique • aucune action serveur effectuée'}}],components:[supportButton],allowedMentions:{parse:[],repliedUser:false}};
- // Keep the factual FAQ visible regardless of model output.
- if(reply&&topic[0]!=='password-location')payload.content=reply;
+ // Deliver the confirmed answer immediately; provider latency must never
+ // block the Discord reply or the next user message.
+ const embed={title:'🤖 Support CMD EXTINCTION',description:topic[2],color:0x38bfc4,footer:{text:'Réponse immédiate • aucune action serveur effectuée'}};
+ const payload={embeds:[embed],components:[supportButton],allowedMentions:{parse:[],repliedUser:false}};
  const sent=await m.reply(payload);
- await s.ticketMessage(m.guildId,m.client.user.id,'CMD NEURIA',t.id,((reply?reply+'\n':'')+topic[2]).slice(0,2000),true,sent.id).catch(()=>{});
- console.log('ARK ticket support answered source='+(reply?'neuria':'verified-faq')+' topic='+topic[0]);
+ await s.ticketMessage(m.guildId,m.client.user.id,'Support CMD EXTINCTION',t.id,topic[2].slice(0,2000),true,sent.id).catch(()=>{});
+ console.log('ARK ticket support answered source=verified-faq topic='+topic[0]);
+ // One model request per ticket at once; a later FAQ can still be answered
+ // immediately. Never overwrite the response after staff has taken over.
+ if(!supportModelBusy.has(t.id)){
+  supportModelBusy.add(t.id);
+  void (async()=>{
+   try{
+    const reply=await supportNeuria(topic);
+    if(!reply||!await supportOpen(t)||await supportMode(t)!=='ai')return;
+    const updated={...embed,title:'🤖 CMD NEURIA',footer:{text:'Réponse automatique • aucune action serveur effectuée'}};
+    // Access/password answers stay entirely grounded in the verified steps.
+    const extra=['password-location','join-server'].includes(topic[0])?{}:{content:reply};
+    await sent.edit({...extra,embeds:[updated],components:[supportButton],allowedMentions:{parse:[]}});
+    if(extra.content)await db.query('UPDATE ark_ticket_messages SET body=$1 WHERE ticket_id=$2 AND discord_message_id=$3',[(reply+'\n'+topic[2]).slice(0,2000),t.id,sent.id]).catch(()=>{});
+    console.log('ARK ticket support enriched source=neuria topic='+topic[0]);
+   }catch(e){console.warn('ARK ticket Neuria enrichment',e.code||e.name);}
+   finally{supportModelBusy.delete(t.id);}
+  })();
+ }
  }catch(e){console.warn('ARK ticket support',e.code||e.name);await supportEscalate(m.channel,m.guild,t,cfg,'Le support automatique n’a pas pu traiter la demande.').catch(()=>{});}
  finally{supportBusy.delete(t.id);}
 }
