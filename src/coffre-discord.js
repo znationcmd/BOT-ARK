@@ -25,7 +25,8 @@ async function show(i,history=false){
  const d=await api('list',i.user.id);
  const lines=['🎁 COFFRE EXTINCTION','Carte : '+(d.map||'non confirmée')+' · Pièces : '+(d.coins??'—')];
  const rows=[],items=history?d.history:d.available;
- for(const g of items.slice(0,5)){lines.push('',g.title,fmt(g));if(history){lines.push(g.map+' — '+(status[g.status]||g.status));if(g.canConfirm)rows.push(button('Confirmer réception','confirm',g.id,ButtonStyle.Success))}else{if(g.map)lines.push('Carte compatible : '+g.map);lines.push('ID : '+g.id);rows.push(button('Récupérer : '+g.title.slice(0,45),'redeem',g.id));}}
+ for(const g of items.slice(0,history?5:4)){lines.push('',g.title,fmt(g));if(history){lines.push(g.map+' — '+(status[g.status]||g.status));if(g.canConfirm)rows.push(button('Confirmer réception','confirm',g.id,ButtonStyle.Success))}else{if(g.map)lines.push('Carte compatible : '+g.map);rows.push(button('Récupérer : '+g.title.slice(0,45),'redeem',g.id));}}
+ if(!history&&items.length){rows.unshift(button('🎁 Tout récupérer','all','personal',ButtonStyle.Success));if(items.length>4)lines.push('+'+(items.length-4)+' autres cadeaux disponibles via Tout récupérer.');}
  if(!items.length)lines.push(history?'Aucune récupération.':'Aucun cadeau disponible.');
  if(!history&&d.seasonPending?.length)lines.push('Season Pass : '+d.seasonPending.length+' récompense(s) en attente de configuration.');
  lines.push('Site : https://cmd-ark-portail-production.up.railway.app/coffre');
@@ -40,6 +41,7 @@ async function onInteraction(i){
   if(!i.guildId||i.guildId!==process.env.RCON_GUILD_ID){await reply('Le coffre est réservé au Discord CMD EXTINCTION ARK.');return true}
   if(isButton){const [,action,id]=i.customId.split(':');
    if(action==='open'){await show(i);return true}
+   if(action==='all'){const d=await api('list',i.user.id);if(!d.map){await reply(status.location_unconfirmed);return true}const gifts=(d.available||[]).filter(g=>!g.map||String(g.map).toUpperCase()===String(d.map).toUpperCase());const counts={};for(const g of gifts){try{const current=await api('list',i.user.id);if(current.map!==d.map){counts.location_changed=(counts.location_changed||0)+1;break}const result=await api('redeem',i.user.id,{giftId:g.id});counts[result.status]=(counts[result.status]||0)+1;}catch(e){counts.error=(counts.error||0)+1;break}}await reply('🎁 **Récupération groupée — '+d.map+'**\n'+(Object.entries(counts).map(([k,n])=>n+' × '+(status[k]|| (k==='error'?'Interruption : vérifie ton coffre avant de réessayer.':k))).join('\n')||'Aucun cadeau compatible.'));return true}
    if(action==='redeem'){const d=await api('redeem',i.user.id,{giftId:id});await reply(status[d.status]||d.status);return true}
    if(action==='confirm'){const d=await api('confirm',i.user.id,{claimId:id,received:true});await reply(status[d.status]||'Confirmation enregistrée.');return true}
    await reply('Bouton invalide.');return true
