@@ -805,16 +805,20 @@ async function publishOfficialPortal(bot){
  const url='https://cmd-ark-portail-production.up.railway.app/#accueil', marker='🌐 Site officiel — CMD EXTINCTION ARK';
  const recent=await channel.messages.fetch({limit:100});
  const existing=recent.find(m=>m.author.id===bot.user.id&&m.content===marker);
- if(existing?.attachments.size&&existing.components.length)return;
- let source=await channel.messages.fetch('1587542070309158912').catch(()=>null);
+
+ await db.query('CREATE TABLE IF NOT EXISTS ark_artwork_archive (source_id text PRIMARY KEY, mime text NOT NULL, image bytea NOT NULL)');const saved=await db.one('SELECT mime,image FROM ark_artwork_archive WHERE source_id=$1',['1587542070309158912']);let bytes=saved?.image;let filename='portal.'+(saved?.mime?.split('/')[1]||'png');
+ if(!bytes){
+ let source=existing?.attachments.size?existing:await channel.messages.fetch('1587542070309158912').catch(()=>null);
  if(!source){for(const c of channel.guild.channels.cache.values()){if(c.id===channel.id||!c.messages?.fetch)continue;source=await c.messages.fetch('1587542070309158912').catch(()=>null);if(source)break;}}
  const a=source?.attachments.find(a=>a.contentType?.startsWith('image/')||/\.(png|jpe?g|gif|webp)$/i.test(a.name||''));
  const image=a?.url||source?.embeds.find(e=>e.image?.url)?.image?.url;
  if(!image)throw Error('Portal source image missing');
  const res=await fetch(image,{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Portal image HTTP '+res.status);
- const bytes=Buffer.from(await res.arrayBuffer());
+ bytes=Buffer.from(await res.arrayBuffer());
  if(!bytes.length||bytes.length>8*1024*1024)throw Error('Portal image size');
- const payload={content:marker,files:[{attachment:bytes,name:a?.name||'portal.png'}],components:[{type:1,components:[{type:2,style:5,label:'Accéder au site officiel',emoji:{name:'🌐'},url}]}],allowedMentions:{parse:[]}};
+const meta=await require('sharp')(bytes).metadata();await db.query('INSERT INTO ark_artwork_archive(source_id,mime,image) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',['1587542070309158912','image/'+meta.format,bytes]);const check=await db.one('SELECT image FROM ark_artwork_archive WHERE source_id=$1',['1587542070309158912']);if(!check?.image?.equals(bytes))throw Error('archive verification failed');filename='portal.'+meta.format;console.log('OFFICIAL PORTAL ARCHIVED 1587542070309158912 bytes='+bytes.length);}
+ if(existing?.attachments.size&&existing.components.length)return;
+ const payload={content:marker,files:[{attachment:bytes,name:filename}],components:[{type:1,components:[{type:2,style:5,label:'Accéder au site officiel',emoji:{name:'🌐'},url}]}],allowedMentions:{parse:[]}};
  const posted=existing?await existing.edit(payload):await channel.send(payload);
  console.log('OFFICIAL PORTAL PUBLISHED '+posted.id+' channel='+channel.id);
 }
