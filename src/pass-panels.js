@@ -9,17 +9,10 @@ const themes={
  RAGNAROK:{title:'🔥 RAGNAROK • PRIMAL CHAOS',color:0xDC2626,days:30,file:'ragnarok.webp',label:maps.RAGNAROK,description:'Pass de combat Primal Chaos.'},
  DRAGONTOPIA:{title:'🐉 DRAGONTOPIA • SHINY / RUNIC',color:0x22D3EE,days:30,file:'dragontopia.webp',label:maps.DRAGONTOPIA,description:'Pass de combat Shiny / Runic.'}
 };
-async function panelPayload(track){
- const season=track==='season';
- const keys=season?['COMMON']:Object.keys(maps);
- const files=await Promise.all(keys.map(async key=>{
-  const name=themes[key].file;
-  return {name,attachment:await fs.readFile(path.join(__dirname,'pass-assets',name))};
- }));
- return {content:null,attachments:[],files,embeds:keys.map(key=>{
-  const t=themes[key];
-  return {color:t.color,title:t.title,description:t.description+'\n**100 niveaux • Cycle de '+t.days+' jours**',image:{url:'attachment://'+t.file},footer:{text:'BOT ARK • CMD EXTINCTION ARK'}};
- }),components:keys.map(key=>({type:1,components:[{type:2,style:season?1:2,label:themes[key].label,custom_id:'arkpass:'+track+':'+key}]})),allowedMentions:{parse:[]}};
+async function panelPayload(track,key){
+ const t=themes[key];
+ const file={name:t.file,attachment:await fs.readFile(path.join(__dirname,'pass-assets',t.file))};
+ return {content:null,attachments:[],files:[file],embeds:[{color:t.color,title:t.title,description:t.description+'\n**100 niveaux • Cycle de '+t.days+' jours**',image:{url:'attachment://'+t.file},footer:{text:'BOT ARK • CMD EXTINCTION ARK'}}],components:[{type:1,components:[{type:2,style:track==='season'?1:2,label:t.label,custom_id:'arkpass:'+track+':'+key}]}],allowedMentions:{parse:[]}};
 }
 const inFlight=new WeakMap();
 function ensure(client){
@@ -28,13 +21,20 @@ function ensure(client){
  inFlight.set(client,task);
  return task;
 }
-async function findPanel(c,client,track){
+// A legacy message containing all three buttons is assigned only to the first
+// pass. The other passes get their own messages on the initial migration.
+async function findPanels(c,client,track,keys){
+ const found=new Map();
  let before;
  while(true){
   const messages=await c.messages.fetch({limit:100,...(before?{before}:{})});
-  const old=messages.find(m=>m.author.id===client.user.id&&m.components.some(row=>row.components.some(b=>b.customId?.startsWith('arkpass:'+track+':'))));
-  if(old)return old;
-  if(messages.size<100)return null;
+  for(const m of messages.values()){
+   if(m.author.id!==client.user.id)continue;
+   const buttons=m.components.flatMap(row=>row.components).map(b=>b.customId);
+   const key=keys.find(k=>buttons.includes('arkpass:'+track+':'+k));
+   if(key&&!found.has(key))found.set(key,m);
+  }
+  if(found.size===keys.length||messages.size<100)return found;
   before=messages.last().id;
  }
 }
@@ -45,10 +45,15 @@ async function refresh(client){
    if(!c?.guildId||!c.isTextBased()||!c.messages)continue;
    const guild=String(process.env.RCON_GUILD_ID||process.env.CMD_SEASON_GUILD_ID||'');
    if(guild&&c.guildId!==guild)continue;
-   const payload=await panelPayload(track);
-   const old=await findPanel(c,client,track);
-   const message=old?await old.edit(payload):await c.send(payload);
-   console.log('ARK pass panel '+track+' '+(old?'updated':'created')+' '+message.id+' ('+payload.files.length+' banners)');
+   const keys=track==='season'?['COMMON']:Object.keys(maps);
+   const panels=await Promise.all(keys.map(key=>panelPayload(track,key)));
+   const existing=await findPanels(c,client,track,keys);
+   for(const [index,key] of keys.entries()){
+    const payload=panels[index];
+    const old=existing.get(key);
+    const message=old?await old.edit(payload):await c.send(payload);
+    console.log('ARK pass panel '+track+' '+key+' '+(old?'updated':'created')+' '+message.id+' (1 banner, 1 button)');
+   }
   }catch(e){console.warn('ARK pass panel',track,e.code||e.name);}
  }
 }
