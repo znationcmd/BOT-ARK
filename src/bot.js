@@ -644,6 +644,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  candidate.on('messageCreate',async m=>{if(m.author.bot||!m.guildId)return;try{const ticket=await db.one("SELECT * FROM ark_tickets WHERE guild_id=$1 AND channel_id=$2 AND status='open'",[m.guildId,m.channelId]);if(ticket){const config=(await db.one('SELECT config FROM ark_guilds WHERE id=$1',[m.guildId]))?.config||{};const staff=Boolean(m.author.id!==ticket.user_id&&m.member&&(isManager(m.guild,m.member)||m.member.roles.cache.has(config.staff_role_id)));if(m.content?.trim())await s.ticketMessage(m.guildId,m.author.id,m.author.username,ticket.id,m.content,staff,m.id).catch(e=>console.warn('ARK ticket archive message',e.code||e.name));await supportReply(m,ticket,config,staff);return;}if(m.guildId===supportGuild&&m.channelId==='1414690826998779914'&&/^(?:ouvrir|creer|créer|je veux ouvrir|j'aimerais ouvrir)\s+(?:un |mon )?ticket[!. ]*$/i.test(m.content.trim())){try{await s.member(m.guildId,m.author.id,m.author.username);const ticket=await createTicketChannel(await s.openTicket(m.guildId,m.author.id,'Assistance'));await m.reply({content:'Ton ticket privé est prêt : <#'+ticket.channel_id+'>.',allowedMentions:{parse:[],repliedUser:false}});}catch(e){const existing=await db.one("SELECT channel_id FROM ark_tickets WHERE guild_id=$1 AND user_id=$2 AND status='open'",[m.guildId,m.author.id]);await m.reply({content:existing?.channel_id?'Ton ticket est déjà ouvert : <#'+existing.channel_id+'>.':'Impossible de créer le ticket pour le moment. Utilise le bouton du panneau.',allowedMentions:{parse:[],repliedUser:false}});}return;}await require('./common-pass-xp').message(m).catch(e=>console.warn('ARK chat XP',e.code||e.name));await modules.handleMessage(candidate,m);await riddlesRotation.answer(m,db);}catch(e){console.error('Message Discord :',e.code||e.name)}});
  const ready=new Promise((resolve,reject)=>{readyTimeout=setTimeout(()=>reject(Error('timeout')),20000);candidate.once('clientReady',()=>{clearTimeout(readyTimeout);resolve()});});
  ready.catch(()=>{});await candidate.login(token);await ready;
+ publishOfficialPortal(candidate).catch(e=>console.warn('OFFICIAL PORTAL '+e.message));
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
  if(globalArkPinCleanupTimer)clearInterval(globalArkPinCleanupTimer);
  globalArkPinCleanupTimer=require('./pin-notice-cleanup.cjs').start(client);
@@ -797,3 +798,23 @@ async function restartNotice(client){
 const moduleTimer=setInterval(()=>{restartNotice(client).catch(e=>console.warn('ARK restart notice',e.message));monthlyColor(client).catch(e=>console.warn('Monthly color',e.message));modules.tick(client).catch(()=>{});extinctionCasino.panel(client).catch(e=>console.warn('Casino panel',e.message));extinctionDuel.panels(client).catch(e=>console.warn('Duel panels',e.message));extinctionGiveaway.tick(client).catch(e=>console.warn('Extinction giveaway',e.message));extinctionLottery.tick(client).catch(e=>console.warn('Extinction lottery',e.message))},60000);moduleTimer.unref();
 module.exports={start,status,tribePermissions,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{stopRiddles();stopJokes();stopVotes();clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
 
+
+async function publishOfficialPortal(bot){
+ const channel=await bot.channels.fetch('1585353820995592242');
+ if(!channel?.messages?.fetch)return;
+ const url='https://cmd-ark-portail-production.up.railway.app/#accueil', marker='🌐 Site officiel — CMD EXTINCTION ARK';
+ const recent=await channel.messages.fetch({limit:100});
+ const existing=recent.find(m=>m.author.id===bot.user.id&&m.content===marker);
+ if(existing?.attachments.size&&existing.components.length)return;
+ let source=await channel.messages.fetch('1587542070309158912').catch(()=>null);
+ if(!source){for(const c of channel.guild.channels.cache.values()){if(c.id===channel.id||!c.messages?.fetch)continue;source=await c.messages.fetch('1587542070309158912').catch(()=>null);if(source)break;}}
+ const a=source?.attachments.find(a=>a.contentType?.startsWith('image/')||/\.(png|jpe?g|gif|webp)$/i.test(a.name||''));
+ const image=a?.url||source?.embeds.find(e=>e.image?.url)?.image?.url;
+ if(!image)throw Error('Portal source image missing');
+ const res=await fetch(image,{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Portal image HTTP '+res.status);
+ const bytes=Buffer.from(await res.arrayBuffer());
+ if(!bytes.length||bytes.length>8*1024*1024)throw Error('Portal image size');
+ const payload={content:marker,files:[{attachment:bytes,name:a?.name||'portal.png'}],components:[{type:1,components:[{type:2,style:5,label:'Accéder au site officiel',emoji:{name:'🌐'},url}]}],allowedMentions:{parse:[]}};
+ const posted=existing?await existing.edit(payload):await channel.send(payload);
+ console.log('OFFICIAL PORTAL PUBLISHED '+posted.id+' channel='+channel.id);
+}
