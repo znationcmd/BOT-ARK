@@ -625,6 +625,7 @@ async function onInteraction(i){if((i.customId?.startsWith('extduel:')||['extinc
  }await i.editReply({content:content.slice(0,1950),allowedMentions:{parse:[]}});
  }catch(e){await i.editReply({content:tr(e.code||'error'),allowedMentions:{parse:[]}})}
 }
+let globalArkPinCleanupTimer=null;
 async function start(credentials){if(connecting)fail('working');connecting=true;let candidate,readyTimeout;try{
  let token=credentials?.token||process.env.DISCORD_TOKEN,id=credentials?.clientId||process.env.DISCORD_CLIENT_ID;
  if(!token){const row=await db.one("SELECT value FROM ark_system WHERE key='discord'");if(row){const data=JSON.parse(vault.decrypt(row.value));token=data.token;id=data.clientId;}}
@@ -644,6 +645,8 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  const ready=new Promise((resolve,reject)=>{readyTimeout=setTimeout(()=>reject(Error('timeout')),20000);candidate.once('clientReady',()=>{clearTimeout(readyTimeout);resolve()});});
  ready.catch(()=>{});await candidate.login(token);await ready;
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
+ if(globalArkPinCleanupTimer)clearInterval(globalArkPinCleanupTimer);
+ globalArkPinCleanupTimer=require('./pin-notice-cleanup.cjs').start(client);
  stopVoiceXP();stopVoiceXP=require('./common-pass-voice').start(client);
  stopCommonCycle();stopCommonCycle=require('./common-pass-cycle').start();
  require('./nitrado').startStructureFeed(client);require('./nitrado').startStatus(client);
