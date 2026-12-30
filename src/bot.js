@@ -769,13 +769,23 @@ async function restartNotice(client){
  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,msg.id]);
  if(!existing)await msg.pin().catch(()=>{});
  for(const r of urgent){const alert='ark_restart_notice:alert:'+r.map+':'+r.next;if(await db.one('SELECT value FROM ark_system WHERE key=$1',[alert]))continue;const m=await ch.send({content:'@everyone ⚠️ '+names[r.map]+' redémarre <t:'+Math.floor(r.next/1000)+':R> !',allowedMentions:{parse:['everyone']}});await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[alert,m.id]);}
- // Nettoyage automatique des anciennes alertes du bot, sans toucher aux messages des membres.
- const recent=await ch.messages.fetch({limit:100});
- for(const old of recent.values()){
-  if(old.id===msg.id||old.author?.id!==client.user.id||now-old.createdTimestamp<10*60*1000)continue;
-  const text=[old.content||'',...(old.embeds||[]).flatMap(e=>[e.title||'',e.description||''])].join(' ');
-  if(!/redémarre|redémarrage|PROCHAINS REDÉMARRAGES/i.test(text))continue;
-  try{if(old.pinned)await old.unpin();await old.delete();}catch(e){console.warn('ARK old restart notice cleanup',old.id,e.code||e.message);}
+ // Nettoyage des annonces obsolètes et notifications système d'épinglage.
+ // Ne touche ni aux messages des membres ni au panneau animé actif.
+ let before;
+ for(let page=0;page<20;page++){
+  const batch=await ch.messages.fetch({limit:100,...(before?{before}:{})});
+  if(!batch.size)break;
+  const items=[...batch.values()].sort((a,b)=>b.createdTimestamp-a.createdTimestamp);
+  before=items.at(-1).id;
+  for(const old of items){
+   if(old.id===msg.id||now-old.createdTimestamp<10*60*1000)continue;
+   const pinNotice=(old.type===6||old.type==='ChannelPinnedMessage')&&old.author?.id===client.user.id;
+   const text=[old.content||'',...(old.embeds||[]).flatMap(e=>[e.title||'',e.description||'',e.footer?.text||''])].join(' ');
+   const obsolete=old.author?.id===client.user.id&&/redémarre|redémarrage|PROCHAINS REDÉMARRAGES/i.test(text);
+   if(!pinNotice&&!obsolete)continue;
+   try{if(obsolete&&old.pinned)await old.unpin();await old.delete();}catch(e){console.warn('ARK old restart notice cleanup',old.id,e.code||e.message);}
+  }
+  if(items.length<100)break;
  }
  console.log('ARK restart panel updated',msg.id,ordered.map(r=>r.map+':'+remaining(r)).join(' '));
  }finally{restartNoticeBusy=false;}
