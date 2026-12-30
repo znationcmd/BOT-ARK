@@ -351,6 +351,22 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     const r=await db.prepare("INSERT OR IGNORE INTO cmd_coffre_map_xp(year,player,map,source,xp,created,actor) VALUES(?,?,?,?,?,?,?)").bind(d.year,user.player,map,b.source,b.source==='vote'?25:50,t,actor).run();
     return result({ok:true,added:r.meta.changes===1});
   }
+  async function mapPassImport(actor,user,b){
+    const guild=String(b.guildId||''),map=String(b.map||''),cycle=Number(b.cycle),tier=Number(b.tier),title=asText(b.title,100);
+    const current=Math.max(0,Math.floor((clock()*1000-Date.UTC(2026,11,27))/(30*86400000)))+1;
+    if(guild!==env.CMD_SEASON_GUILD_ID||!DISCORD.test(guild)||!['ASTRAEOS','RAGNAROK','DRAGONTOPIA'].includes(map)||!Number.isSafeInteger(cycle)||cycle<1||cycle!==current||!Number.isSafeInteger(tier)||tier<1||tier>100||!title)return error('Pass de combat invalide',403);
+    const rs=validRewards(replaceCryos(knownSeasonReward(title)));
+    if(!rs||!mapCompatible(rs,map)||!cluster.maps.some(m=>m.id===map))return error('Récompense incompatible ou non configurée',409);
+    const id=giftKey('map-pass-v1',guild,map,cycle,tier,user.player),t=clock();
+    await db.prepare('CREATE TABLE IF NOT EXISTS cmd_coffre_map_pass_imports (id TEXT PRIMARY KEY,guild TEXT NOT NULL,map TEXT NOT NULL,cycle INTEGER NOT NULL,tier INTEGER NOT NULL,actor TEXT NOT NULL,player TEXT NOT NULL,UNIQUE(guild,map,cycle,tier,actor),UNIQUE(guild,map,cycle,tier,player))').run();
+    await db.prepare('INSERT OR IGNORE INTO cmd_coffre_map_pass_imports(id,guild,map,cycle,tier,actor,player) VALUES(?,?,?,?,?,?,?)').bind(id,guild,map,cycle,tier,actor,user.player).run();
+    const reservation=await db.prepare('SELECT actor,player FROM cmd_coffre_map_pass_imports WHERE id=?').bind(id).first();
+    if(!reservation||reservation.actor!==actor||reservation.player!==user.player)return error('Récompense déjà liée à un autre compte, contrôle manuel requis',409);
+    await db.prepare("INSERT OR IGNORE INTO cmd_coffre_gifts(id,title,rewards,audience,recipient,map,starts,expires,created,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,'Battle Pass '+map+' · Cycle '+cycle+' · Niveau '+tier+' : '+title,JSON.stringify(rs),'one',user.player,map,t,0,t,'map-pass-bridge').run();
+    const gift=await db.prepare("SELECT recipient,map FROM cmd_coffre_gifts WHERE id=?").bind(id).first();
+    if(!gift||gift.recipient!==user.player||gift.map!==map)return error('Contrôle manuel requis',409);
+    return result({ok:true,giftId:id,status:'in_coffre'});
+  }
   async function seasonImport(actor,user,b){
     const guild=String(b.guildId||''),rewardId=b.rewardId,claimId=b.claimId,title=asText(b.title,100);
     if(guild!==env.CMD_SEASON_GUILD_ID||!DISCORD.test(guild)||!Number.isSafeInteger(rewardId)||rewardId<1||!Number.isSafeInteger(claimId)||claimId<1||!title)return error('Season Pass invalide',403);
@@ -468,7 +484,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     if(route==='create'){if(!admin)return error('Permission fondateur requise',403);return createGift(actor,b);}
     if(route==='program-xp'){if(!admin)return error('Permission fondateur requise',403);return programXp(actor,b);}
     if(route==='season-map'){if(!admin)return error('Permission fondateur requise',403);return seasonMap(actor,b);}
-    if(route==='season-import'){
+    if(route==='season-import'||route==='map-pass-import'){
       const key=String(env.CMD_COFFRE_SEASON_KEY||''),got=Buffer.from(request.headers.get('x-coffre-season-key')||''),exp=Buffer.from(key);
       if(key.length<32||got.length!==exp.length||!timingSafeEqual(got,exp))return error('Non autorisé',401);
     }
@@ -483,6 +499,7 @@ export async function createCoffre({db,dir,env=process.env,cluster=clusterAdapte
     if(route==='programs')return result(await programState(user.player));
     if(route==='program-claim')return grantProgram(actor,user,b);
     if(route==='season-import')return seasonImport(actor,user,b);
+    if(route==='map-pass-import')return mapPassImport(actor,user,b);
     if(route==='list')console.log('CMD COFFRE link check: verified '+user.source);
     if(route==='list'){
       // Map is obtained live by RCON; never trust the cached game heartbeat as proof.
