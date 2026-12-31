@@ -202,7 +202,8 @@ async function handleRecurring(client){
 async function handleBirthdays(client){
  if(!client?.isReady())return;
  const now=new Date(),day=now.getUTCDate(),month=now.getUTCMonth()+1,year=now.getUTCFullYear();
- const rows=await db.all("SELECT * FROM ark_module_records WHERE module_key='birthdays'");
+ await birthdayPanel.ensureSchema(db);
+ const rows=await db.all("SELECT DISTINCT ON (r.guild_id,r.user_id) r.* FROM ark_module_records r LEFT JOIN ark_birthday_preferences p ON p.guild_id=r.guild_id AND p.user_id=r.user_id WHERE r.module_key='birthdays' AND COALESCE(p.enabled,TRUE) ORDER BY r.guild_id,r.user_id,r.created_at DESC,r.id DESC");
  for(const row of rows){
    // CMD EXTINCTION ARK uses the shared birthday scheduler and fixed announcement salon.
    if(row.guild_id===birthdayPanel.GUILD)continue;
@@ -221,12 +222,12 @@ function commands(){
     .addBooleanOption(o=>o.setName('active').setDescription('Activer/désactiver').setRequired(false)),
   new SlashCommandBuilder().setName('suggestion').setDescription('Envoyer une suggestion').addStringOption(o=>o.setName('texte').setDescription('Suggestion').setRequired(true).setMaxLength(1200)),
   new SlashCommandBuilder().setName('signalement').setDescription('Faire un signalement').addStringOption(o=>o.setName('raison').setDescription('Raison').setRequired(true).setMaxLength(1200)).addUserOption(o=>o.setName('joueur').setDescription('Joueur concerné').setRequired(false)),
-  new SlashCommandBuilder().setName('anniversaire').setDescription('Enregistrer ton anniversaire').addIntegerOption(o=>o.setName('jour').setDescription('Jour').setRequired(true).setMinValue(1).setMaxValue(31)).addIntegerOption(o=>o.setName('mois').setDescription('Mois').setRequired(true).setMinValue(1).setMaxValue(12)),
+  birthdayPanel.listCommand(),
   new SlashCommandBuilder().setName('snippet').setDescription('Envoyer un snippet enregistré').addStringOption(o=>o.setName('nom').setDescription('Nom').setRequired(true))
  ];
 }
 async function handle(i,client){
- if(!['module-config','suggestion','signalement','anniversaire','snippet'].includes(i.commandName))return false;
+ if(!['module-config','suggestion','signalement','snippet'].includes(i.commandName))return false;
  const g=i.guildId,u=i.user.id;
  const reply=async x=>i.editReply(typeof x==='string'?{content:x}:{...x});
  if(i.commandName==='module-config'){
@@ -245,14 +246,6 @@ async function handle(i,client){
   const rec=await record(g,'reports',u,{reason,targetId:target?.id||'',status:'open'});
   const sent=await send(client,g,'reports',{content:`🚩 **Signalement**\nAuteur: ${i.user}\n${target?`Concerné: ${target}\n`:''}Raison: ${reason}\nID: ${rec.id}`});
   return reply(sent.sent?'✅ Signalement transmis aux administrateurs.':'⚠️ Signalement enregistré, mais aucun salon Signalements n’est configuré.');
- }
- if(i.commandName==='anniversaire'){
-  const day=i.options.getInteger('jour',true),month=i.options.getInteger('mois',true);
-  if(!birthdayPanel.validDayMonth(day,month))return reply('❌ Jour ou mois invalide.');
-  await record(g,'birthdays',u,{day,month});
-  await reply(`🎂 Anniversaire enregistré en privé : **${String(day).padStart(2,'0')}/${String(month).padStart(2,'0')}**. Le bot te le souhaitera automatiquement.`);
-  if(g===birthdayPanel.GUILD)void birthdayPanel.announceToday(client,db);
-  return true;
  }
  const cfg=await get(g,'snippets');const name=i.options.getString('nom',true).toLowerCase();const sn=(cfg.config?.items||[]).find(x=>String(x.name||'').toLowerCase()===name);
  if(!sn)return reply('Snippet introuvable.');

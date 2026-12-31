@@ -23,7 +23,7 @@ function fixture(panel,simple,full,failUser){
    if(sql.startsWith('UPDATE ark_birthdays')){const row=full.find(x=>x.user_id===args[1]);if(row)row.last_announced_year=args[2]}
    return {rows:[]};
   },
-  async all(sql){return sql.includes('ark_module_records')?simple:full},
+  async all(sql){return sql.includes('ark_module_records')?simple:sql.includes('ark_birthday_preferences')?[]:full},
   async tx(fn){const snapshot=new Map(ledger);try{return await fn()}catch(e){ledger.clear();for(const [k,v] of snapshot)ledger.set(k,v);throw e}}
  };
  let failed=false;
@@ -80,6 +80,30 @@ test('failed Discord post rolls back, remaining birthdays are sent and failure r
 });
 test('the legacy module delegates CMD Extinction ARK to the unified scheduler',()=>{
  assert.match(modules,/if\(row\.guild_id===birthdayPanel\.GUILD\)continue/);
- assert.match(modules,/birthdayPanel\.validDayMonth\(day,month\)/);
- assert.match(modules,/void birthdayPanel\.announceToday\(client,db\)/);
+ assert.match(modules,/birthdayPanel\.listCommand\(\)/);
+ assert.match(source,/if\(i\.commandName==='anniversaire'\)return handleManagement\(i,db\)/);
+});
+
+test('Upcoming list sorts across New Year, caps at ten, skips disabled registrations and never displays age without opt-in',()=>{
+ const p=load();
+ const users=Array.from({length:12},(_,i)=>({userId:String(111111111111111111n+BigInt(i)),day:i+1,month:1,enabled:true,birthYear:2000,showAge:i===0}));
+ users.push({userId:'999999999999999999',day:31,month:12,enabled:false,birthYear:2000,showAge:true});
+ const rows=p.upcoming(users,new Date('2026-12-31T21:00:00Z'));
+ assert.equal(rows.length,10);assert.equal(rows[0].year,2027);assert.equal(rows[0].day,1);
+ assert.equal(rows[0].age,27);assert.equal(rows[1].age,null);
+ const payload=p.listPayload(rows);
+ assert.match(payload.embeds[0].description,/1 janvier 2027/);
+ assert.match(payload.embeds[0].description,/27 ans/);
+ assert.doesNotMatch(payload.embeds[0].description,/2000/);
+ assert.equal(payload.allowedMentions.parse.length,0);
+});
+test('Leap day occurs in the next actual leap year, not March 1',()=>{
+ const p=load();const list=p.upcoming([{userId:a,day:29,month:2}],new Date('2027-01-01T10:00:00Z'));
+ assert.equal(list[0].year,2028);assert.equal(list[0].day,29);
+});
+test('Listing is a real public slash subcommand; management is ephemeral and preferences affect publishing',()=>{
+ for(const option of ['liste','definir','activer','desactiver','retirer'])assert.ok(source.includes(".setName('"+option+"')"));
+ assert.match(source,/deferReply\(action==='liste'\?\{\}:\{flags:MessageFlags.Ephemeral\}\)/);
+ assert.match(source,/filter\(row=>row.enabled\)/);
+ assert.match(source,/show_age===true/);
 });
