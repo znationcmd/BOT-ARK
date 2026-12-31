@@ -8,7 +8,7 @@ const PREFIX='cmd-recruit:v1:';
 const NONE={parse:[],repliedUser:false};
 const VIEW=1n<<10n, SEND=1n<<11n, HISTORY=1n<<16n, EMBED=1n<<14n, ATTACH=1n<<15n, ADMIN=8n, MANAGE=1n<<5n, MANAGE_ROLES=1n<<28n;
 const QUESTIONS=game=>[
- {label:'Parmi ces activités, lesquelles connaissez-vous le mieux (PvE/PvP/RP/extraction shooters) ?',long:true},
+ {label:'Parmi ces activités, lesquelles connaissez-vous le mieux (PvE/PvP/RP) ?',long:true},
  {label:'Êtes-vous majeur ?'},
  {label:'Quelles sont vos disponibilités hebdomadaires ?',long:true},
  {label:'Êtes-vous en mesure d’acheter les DLC si nécessaire ?',yes:true},
