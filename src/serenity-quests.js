@@ -60,14 +60,26 @@ function parseIni(text){
  return {found,total:unique.size,quests:catalog.filter(q=>q.public),catalog};
 }
 
-function panel(map){const item=MAPS[map];return {
- embeds:[{title:item.label,description:'Catalogue des quêtes · 15 par page. Les chapitres verrouillés sont signalés ; les quêtes secrètes restent masquées.',color:item.color,image:{url:'attachment://'+map.toLowerCase()+'.webp'},footer:{text:'CMD ARK · Quêtes Nitrado · '+map}}],
- files:[{attachment:art.bannerPath(map),name:map.toLowerCase()+'.webp'}],
- components:[{type:1,components:[{type:2,style:1,custom_id:'ark-native-quests:'+map,label:'Voir les quêtes',emoji:{name:'📜'}}]}],allowedMentions:{parse:[]}
-};}
+const V2=32768, PREFIX='ark-native-quests:';
+function gallery(name){return {type:12,items:[{media:{url:'attachment://'+name}}]};}
+function action(map,opened){return {type:1,components:[{type:2,style:opened?2:1,custom_id:PREFIX+map+(opened?':close':''),label:opened?'Fermer les quêtes':'Voir les quêtes',emoji:{name:'📜'}}]};}
+function panel(map,expanded=[]){
+ const item=MAPS[map],name=map.toLowerCase()+'.webp';
+ const blocks=[{type:10,content:'## '+item.label},gallery(name),action(map,expanded.length>0),...expanded];
+ return {flags:V2,components:[{type:17,accent_color:item.color,components:blocks}],files:[{attachment:art.bannerPath(map),name}],allowedMentions:{parse:[]}};
+}
 const marker=map=>'CMD ARK · Quêtes Nitrado · '+map;
-function ownPanel(message,map,client){return message?.author?.id===client.user.id&&message.embeds?.some(e=>e.footer?.text===marker(map));}
-const memory=new Map();let busy=false,threadId=null,initialized=false;
+function matchesControl(items,map){
+ return (items||[]).some(c=>{
+  const id=c.customId||c.custom_id||c.data?.custom_id;
+  return id===PREFIX+map||id===PREFIX+map+':close'||matchesControl(c.components||c.data?.components,map);
+ });
+}
+function ownPanel(message,map,client){
+ return message?.author?.id===client?.user?.id&&(message.embeds?.some(e=>e.footer?.text===marker(map))||matchesControl(message.components,map));
+}
+const memory=new Map(),renderLocks=new Set(),panelIds=new Map();let busy=false,threadId=null,initialized=false;
+function editPayload(payload){return {...payload,content:null,embeds:[],attachments:[]};}
 async function resolveThread(client){
  const ch=await client.channels.fetch(CHANNEL);
  if(!ch||ch.guildId!==GUILD)throw Error('wrong_channel');
@@ -95,8 +107,9 @@ async function ensure(client){
  for(const map of Object.keys(MAPS)){
   let found=known.find(m=>ownPanel(m,map,client));
   if(!found){const first=await t.messages.fetch({after:t.id,limit:100}).catch(()=>null);found=first&&[...first.values()].find(m=>ownPanel(m,map,client));}
-  if(!found)await t.send(panel(map));
-  else if(!found.attachments?.some(a=>a.name===map.toLowerCase()+'.webp')||found.embeds?.[0]?.description!==panel(map).embeds[0].description)await found.edit({...panel(map),attachments:[]});
+  if(!found)found=await t.send(panel(map));
+  else if(!found.flags?.has(V2)||!found.attachments?.some(a=>a.name===map.toLowerCase()+'.webp'))found=await found.edit(editPayload(panel(map)));
+  panelIds.set(map,found.id);
  }
  initialized=true;console.log('ARK NATIVE QUEST FORUM ready thread='+t.id+' maps=3');
 }
@@ -131,27 +144,51 @@ function pagesControl(map,page,pages){return [{type:1,components:[
  {type:2,style:2,label:'Page '+page+'/'+pages,custom_id:'ark-native-quests:'+map+':page',disabled:true},
  {type:2,style:2,label:'Suivant',emoji:{name:'▶️'},custom_id:'ark-native-quests:'+map+':'+Math.min(pages,page+1)+':next',disabled:page===pages}
 ]}];}
-async function handle(i){
- if(!i.isButton()||!i.customId.startsWith('ark-native-quests:'))return false;
- const [,map,requested]=i.customId.split(':');
- if(i.guildId!==GUILD||!Object.hasOwn(MAPS,map)||!(i.channelId===threadId||i.channelId===CHANNEL||i.channel?.parentId===CHANNEL)){await i.reply({content:'Ce bouton est réservé au fil des quêtes ARK.',flags:64});return true;}
- if(requested)await i.deferUpdate();else await i.deferReply({flags:64});
- const data=memory.get(map);
- if(!data){await i.editReply({content:'Le catalogue de cette carte n’a pas encore été lu dans les fichiers Nitrado. Réessaie dans quelques minutes.',embeds:[],components:[],attachments:[]});return true;}
- if(!data.catalog.length){await i.editReply({content:'Aucune quête trouvée dans la configuration Serenity de '+MAPS[map].label+'.',embeds:[],components:[],attachments:[]});return true;}
- const {page,pages,rows}=pageOf(data,requested?Number(requested):1);
- const status='**'+MAPS[map].label+'** — '+data.catalog.length+' quêtes configurées · **Page '+page+'/'+pages+'** · '+rows[0].ordinal+' à '+rows.at(-1).ordinal+'.'+
- (Date.now()-data.at>600000?'\n⚠️ Dernière lecture non récente.':'')+'\nLes états individuels, rotations et acceptations restent gérés en jeu (F3 ou L3 + R3).';
+async function pagePayload(map,data,requested){
+ const {page,pages,rows}=pageOf(data,requested);
+ const status='**'+data.catalog.length+' quêtes configurées · Page '+page+'/'+pages+'** · '+rows[0].ordinal+' à '+rows.at(-1).ordinal+'.'+
+ (Date.now()-data.at>600000?'\n⚠️ Dernière lecture non récente.':'')+'\n-# Acceptation et progression gérées en jeu (F3 ou L3 + R3).';
+ const expanded=[{type:10,content:status},...pagesControl(map,page,pages)],payload=panel(map,expanded);
+ const children=payload.components[0].components;
  try{
-  const files=[],embeds=[];
   for(let n=0;n<rows.length;n+=3){
    const group=rows.slice(n,n+3),name='quetes-'+map.toLowerCase()+'-'+page+'-'+(n/3+1)+'.webp';
-   files.push({attachment:await art.renderSheet(map,group),name});
-   embeds.push({color:MAPS[map].color,image:{url:'attachment://'+name}});
+   payload.files.push({attachment:await art.renderSheet(map,group),name});children.push(gallery(name));
   }
-  files.push({attachment:Buffer.from(rows.map(q=>'#'+q.ordinal+' '+q.status+'\n'+questLines(q)).join('\n\n----------------\n\n'),'utf8'),name:'details-page-'+page+'.txt'});
-  await i.editReply({content:status,embeds,files,attachments:[],components:pagesControl(map,page,pages),allowedMentions:{parse:[]}});
- }catch(e){console.warn('ARK quest artwork fallback '+(e.code||e.name));await i.editReply({content:status+'\nLes images ne sont pas disponibles pour le moment.',files:[{attachment:Buffer.from(rows.map(q=>'#'+q.ordinal+' '+questLines(q)).join('\n\n'),'utf8'),name:'details-page-'+page+'.txt'}],embeds:[],attachments:[],components:pagesControl(map,page,pages),allowedMentions:{parse:[]}});}
+ }catch(e){
+  console.warn('ARK quest artwork fallback '+(e.code||e.name));
+  children.splice(5);payload.files.splice(1);
+  children.push({type:10,content:'Les images sont temporairement indisponibles. Consulte les détails ci-dessous.'});
+ }
+ const name='details-page-'+page+'.txt';
+ payload.files.push({attachment:Buffer.from(rows.map(q=>'#'+q.ordinal+' '+q.status+'\n'+questLines(q)).join('\n\n----------------\n\n'),'utf8'),name});
+ children.push({type:13,file:{url:'attachment://'+name}});
+ return {payload:editPayload(payload),page,pages};
+}
+async function handle(i){
+ if(!i.isButton()||!i.customId.startsWith(PREFIX))return false;
+ const [,map,requested]=i.customId.split(':');
+ const permitted=i.guildId===GUILD&&Object.hasOwn(MAPS,map)&&(i.channelId===threadId||i.channelId===CHANNEL||i.channel?.parentId===CHANNEL);
+ if(!permitted){await i.reply({content:'Ce bouton est réservé au fil des quêtes ARK.',flags:64});return true;}
+ // Old ephemeral menu buttons cannot edit a public map message. Request a fresh click on the upgraded panel.
+ const isCurrent=ownPanel(i.message,map,i.client)&&!i.message.flags?.has(64)&&(!panelIds.has(map)||panelIds.get(map)===i.message.id);
+ if(!isCurrent){await i.reply({content:'Ce menu a été remplacé. Clique sur « Voir les quêtes » sous la bannière de la carte dans le fil.',flags:64});return true;}
+ await i.deferUpdate();
+ const key=i.message.id;
+ if(renderLocks.has(key)){await i.followUp({content:'La page est en cours de chargement.',flags:64}).catch(()=>{});return true;}
+ renderLocks.add(key);
+ try{
+  if(requested==='close'){await i.message.edit(editPayload(panel(map)));console.log('ARK NATIVE QUEST closed '+map);return true;}
+  const data=memory.get(map);
+  if(!data?.catalog?.length){await i.followUp({content:'Le catalogue de cette carte n’est pas encore disponible. Réessaie dans quelques instants.',flags:64});return true;}
+  const {payload,page,pages}=await pagePayload(map,data,requested?Number(requested):1);
+  // Edit the actual public map message, never post a new message or depend on an ephemeral webhook.
+  await i.message.edit(payload);
+  console.log('ARK NATIVE QUEST inline '+map+' page='+page+'/'+pages+' message='+key);
+ }catch(e){
+  console.warn('ARK NATIVE QUEST inline error '+map+' '+(e.code||e.name)+' '+String(e.message||'').slice(0,200));
+  await i.followUp({content:'Le changement de page a échoué. Réessaie avec le même bouton.',flags:64}).catch(()=>{});
+ }finally{renderLocks.delete(key);}
  return true;
 }
-module.exports={parseIni,panel,start,handle,pageOf,pagesControl};
+module.exports={parseIni,panel,start,handle,pageOf,pagesControl,pagePayload,refresh,ownPanel};
