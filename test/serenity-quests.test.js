@@ -1,10 +1,12 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const q=require('../src/serenity-quests');
-test('read only documented ini section and hide secret information',()=>{
- const f=q.parseIni('\uFEFF[ServerSettings]\nServerAdminPassword=SECRET\nQuest1=Id=x|Title=Not a quest\n[SerenityQuestSystem]\nLockedQuests=Hide\nQuest1=Id=a|Title=Metal|Obj=Harvest|Target=PrimalItemResource_Metal|Count=50|Reward=XP:500|CompletionMessage=SECRET\nQuest2=Id=b|Title=Secret|Hidden=1|Reward=XP:20\nQuest3=Id=c|Title=Inactive|Status=Inactive\nQuest4=Id=d|Title=Chapter|Requires=a\nQuest5=Id=e|Title=Temple|Obj=Reach|Target=45,62,50,Temple|HideReward=1|Reward=Item:Secret:1\n[Other]\nQuest6=Id=y|Title=Other');
- assert.equal(f.total,5);assert.equal(f.quests.length,2);
- assert.equal(f.quests[0].reward,'500 XP');assert.match(f.quests[0].objectives[0],/50/);
- assert.equal(f.quests[1].reward,'Récompenses masquées par le mod');assert.doesNotMatch(JSON.stringify(f),/SECRET|45,62|Secret|Inactive|Chapter/);
+const q=require('../src/serenity-quests'),art=require('../src/quest-card-art');
+test('all configured quests, hidden information redacted and 15 per page',()=>{
+ const fixture='[SerenityQuestSystem]\nLockedQuests=Hide\n'+Array.from({length:215},(_,i)=>'Quest'+(i+1)+'=Id=q'+i+'|Title=Test '+i+'|Obj=Harvest|Target=Metal|Count=20|Reward=XP:50'+(i===1?'|Hidden=1|CompletionMessage=SECRET':i===2?'|Requires=q1|HideReward=1':i===3?'|Status=Inactive':'')).join('\n');
+ const p=q.parseIni(fixture);
+ assert.equal(p.catalog.length,215);assert.equal(p.quests.length,212);assert.equal(p.catalog[1].title,'Quête secrète');assert.equal(p.catalog[2].title,'Chapitre à débloquer');assert.equal(p.catalog[3].status,'Désactivée');assert.doesNotMatch(JSON.stringify(p),/SECRET/);
+ assert.equal(q.pageOf(p,1).rows.length,15);assert.equal(q.pageOf(p,2).rows[0].ordinal,16);assert.equal(q.pageOf(p,15).rows.length,5);assert.equal(q.pageOf(p,16).page,15);
+ assert.equal(q.pagesControl('ASTRAEOS',1,15)[0].components[0].disabled,true);
 });
-test('one button per map',()=>{for(const m of ['ASTRAEOS','RAGNAROK','DRAGONTOPIA']){const p=q.panel(m);assert.equal(p.components[0].components.length,1);assert.equal(p.components[0].components[0].custom_id,'ark-native-quests:'+m);}});
+test('banner and one public map button',()=>{for(const m of ['ASTRAEOS','RAGNAROK','DRAGONTOPIA']){const p=q.panel(m);assert.equal(p.components[0].components.length,1);assert.equal(p.files.length,1);}});
+test('different illustrated quest cards and three-card sheet',async()=>{const p=q.parseIni('[SerenityQuestSystem]\nQuest1=Id=a|Title=Metal|Obj=Harvest|Target=Metal|Count=20|Reward=XP:20\nQuest2=Id=b|Title=Hunt|Obj=Kill|Target=Rex|Count=2|Reward=XP:30');const [a,b]=await Promise.all(p.catalog.map(r=>art.renderCard('ASTRAEOS',r)));assert.notDeepEqual(a,b);const s=await art.renderSheet('ASTRAEOS',p.catalog);const m=await require('sharp')(s).metadata();assert.equal(m.width,1100);assert.equal(m.height,646);});
