@@ -26,7 +26,7 @@ async function crop(map,seed){let m=meta.get(map);if(!m){m=await sharp(bannerPat
  const a=Number.parseInt(seed.slice(0,4),16)||0,b=Number.parseInt(seed.slice(4,8),16)||0;
  const iw=Math.max(1,Math.floor(m.width*.30)),ih=Math.max(1,Math.floor(m.height*.31));
  const x=a%Math.max(1,m.width-iw+1),y=b%2?Math.max(0,m.height-ih):0;
- return sharp(bannerPath(map)).extract({left:x,top:y,width:iw,height:ih}).resize(ART,H,{fit:'cover'}).modulate({brightness:.78,saturation:1.04}).webp({quality:85}).toBuffer();}
+ return sharp(bannerPath(map)).extract({left:x,top:y,width:iw,height:ih}).resize(ART,H,{fit:'cover'}).modulate({brightness:.78,saturation:1.04}).removeAlpha().raw().toBuffer({resolveWithObject:true});}
 function overlay(map,q){
  const t=themes[map],hash=q.seed||'000000000000',v=parseInt(hash.slice(0,4),16)||0;
  const accent=t.accent,angle=(v%40)-20,form=paths[q.objective]||paths.quest;
@@ -53,14 +53,18 @@ function overlay(map,q){
  '<rect x="'+(W-314)+'" y="296" width="302" height="18" rx="8" fill="#080b12" fill-opacity=".85"/>'+txt(W-23,310,plain(q.status).slice(0,36),13,'#fff0c8',600,'text-anchor="end"')+
  '</g></svg>';
 }
-async function renderCard(map,q){
+async function cardLayers(map,q,top=0){
  const seed=q.seed||crypto.createHash('sha256').update(String(q.ordinal)).digest('hex').slice(0,12);
  const bg=await crop(map,seed);
- return sharp({create:{width:W,height:H,channels:3,background:themes[map].base}}).composite([{input:bg,left:0,top:0},{input:Buffer.from(overlay(map,{...q,seed})),left:0,top:0}]).webp({quality:87}).toBuffer();
+ return [{input:bg.data,raw:{width:bg.info.width,height:bg.info.height,channels:bg.info.channels},left:0,top},{input:Buffer.from(overlay(map,{...q,seed})),left:0,top}];
+}
+async function renderCard(map,q){
+ return sharp({create:{width:W,height:H,channels:3,background:themes[map].base}}).composite(await cardLayers(map,q)).webp({quality:82,effort:2}).toBuffer();
 }
 async function renderSheet(map,quests){
  if(!quests.length||quests.length>3)throw Error('invalid_group');
- const layers=[];for(let i=0;i<quests.length;i++)layers.push({input:await renderCard(map,quests[i]),left:0,top:i*(H+10)});
- return sharp({create:{width:W,height:quests.length*H+(quests.length-1)*10,channels:3,background:'#080a10'}}).composite(layers).webp({quality:88}).toBuffer();
+ // A single final encoding, not one encode/decode for each individual card.
+ const layers=[];for(let i=0;i<quests.length;i++)layers.push(...await cardLayers(map,quests[i],i*(H+10)));
+ return sharp({create:{width:W,height:quests.length*H+(quests.length-1)*10,channels:3,background:'#080a10'}}).composite(layers).webp({quality:82,effort:2}).toBuffer();
 }
 module.exports={bannerPath,renderCard,renderSheet};

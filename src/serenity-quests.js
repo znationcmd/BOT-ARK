@@ -3,6 +3,51 @@ const GUILD='1413520544657313904', CHANNEL='1520214979838476460';
 const MAPS={ASTRAEOS:{label:'Astraeos — Omega',color:0xa855f7},RAGNAROK:{label:'Ragnarok — Primal Chaos',color:0xef4444},DRAGONTOPIA:{label:'Dragontopia',color:0x38bdf8}};
 const THREAD='Quêtes ARK — CMD EXTINCTION';
 const art=require('./quest-card-art');
+const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
+const cacheDir=path.join(os.tmpdir(),'ark-quest-art-v4');
+const inFlight=new Map(),warmDone=new Set();let warmQueue=[],warmTimer=null,warmRunning=false,warmSignature='';
+function sheetKey(map,group){return crypto.createHash('sha256').update(JSON.stringify([map,group])).digest('hex');}
+async function cachedSheet(map,group){
+ const key=sheetKey(map,group),file=path.join(cacheDir,key+'.webp');
+ try{const b=await fs.readFile(file);if(b.length>100)return b;}catch{}
+ if(inFlight.has(key))return inFlight.get(key);
+ const promise=(async()=>{const bytes=await art.renderSheet(map,group);await fs.mkdir(cacheDir,{recursive:true});
+  // Atomic cache write, never serve an incomplete image.
+  const temp=file+'.'+process.pid+'.tmp';await fs.writeFile(temp,bytes);await fs.rename(temp,file);return bytes;
+ })();
+ inFlight.set(key,promise);
+ try{return await promise;}finally{inFlight.delete(key);}
+}
+function scheduleWarm(){
+ const signature=JSON.stringify([...memory].map(([m,data])=>[m,data.catalog]));
+ const digest=crypto.createHash('sha256').update(signature).digest('hex');
+ if(warmSignature!==digest){
+  warmSignature=digest;warmQueue=[];
+  // Prime the first pages of every map first, then the remaining pages.
+  const max=Math.max(0,...[...memory.values()].map(data=>Math.ceil(data.catalog.length/PAGE_SIZE)));
+  for(let page=1;page<=max;page++)for(const [map,data] of memory){
+   const rows=data.catalog.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE);
+   for(let n=0;n<rows.length;n+=3){
+    const group=rows.slice(n,n+3),key=sheetKey(map,group);
+    if(!warmDone.has(key))warmQueue.push({map,group,key});
+   }
+  }
+  console.log('ARK NATIVE QUEST cache scheduled sheets='+warmQueue.length);
+ }
+ armWarm();
+}
+function armWarm(){
+ if(warmTimer||warmRunning||!warmQueue.length)return;
+ warmTimer=setTimeout(async()=>{
+  warmTimer=null;if(renderLocks.size){armWarm();return;}
+  const item=warmQueue.shift();if(!item)return;
+  warmRunning=true;
+  try{await cachedSheet(item.map,item.group);warmDone.add(item.key);}
+  catch(e){console.warn('ARK quest cache render '+(e.code||e.name));}
+  finally{warmRunning=false;if(!warmQueue.length)console.log('ARK NATIVE QUEST cache ready sheets='+warmDone.size);armWarm();}
+ },250);warmTimer.unref();
+}
+
 const PAGE_SIZE=15;
 const safe=(v,n=250)=>String(v||'').replace(/[\x00-\x1f\x7f]/g,' ').replace(/[@]/g,'＠').replace(/([\\*_~\x60|<>])/g,'\\$1').trim().slice(0,n);
 const yes=v=>/^(1|true|yes)$/i.test(String(v||'').trim());
@@ -126,7 +171,7 @@ async function refresh(read){
 function start(client,read){
  const run=async()=>{if(busy)return;busy=true;try{
   if(!initialized)await ensure(client).catch(e=>console.warn('ARK NATIVE QUEST forum '+(e.code||e.message)));
-  await refresh(read);
+  await refresh(read);scheduleWarm();
  }catch(e){console.warn('ARK NATIVE QUEST refresh '+(e.code||e.name));}finally{busy=false;}};
  const t=setInterval(run,300000);t.unref();run();
 }
@@ -153,7 +198,7 @@ async function pagePayload(map,data,requested){
  try{
   for(let n=0;n<rows.length;n+=3){
    const group=rows.slice(n,n+3),name='quetes-'+map.toLowerCase()+'-'+page+'-'+(n/3+1)+'.webp';
-   payload.files.push({attachment:await art.renderSheet(map,group),name});children.push(gallery(name));
+   payload.files.push({attachment:await cachedSheet(map,group),name});children.push(gallery(name));
   }
  }catch(e){
   console.warn('ARK quest artwork fallback '+(e.code||e.name));
@@ -165,30 +210,47 @@ async function pagePayload(map,data,requested){
  children.push({type:13,file:{url:'attachment://'+name}});
  return {payload:editPayload(payload),page,pages};
 }
+function loadingPanel(map,page,pages){
+ const payload=panel(map,[{type:10,content:'⌛ Chargement de la page '+page+'/'+pages+'…'}]);
+ // Keep the existing banner attachment, temporarily disable the one visible button.
+ payload.components[0].components[2].components[0].disabled=true;
+ return {components:payload.components,allowedMentions:{parse:[]}};
+}
 async function handle(i){
  if(!i.isButton()||!i.customId.startsWith(PREFIX))return false;
  const [,map,requested]=i.customId.split(':');
  const permitted=i.guildId===GUILD&&Object.hasOwn(MAPS,map)&&(i.channelId===threadId||i.channelId===CHANNEL||i.channel?.parentId===CHANNEL);
  if(!permitted){await i.reply({content:'Ce bouton est réservé au fil des quêtes ARK.',flags:64});return true;}
- // Old ephemeral menu buttons cannot edit a public map message. Request a fresh click on the upgraded panel.
  const isCurrent=ownPanel(i.message,map,i.client)&&!i.message.flags?.has(64)&&(!panelIds.has(map)||panelIds.get(map)===i.message.id);
- if(!isCurrent){await i.reply({content:'Ce menu a été remplacé. Clique sur « Voir les quêtes » sous la bannière de la carte dans le fil.',flags:64});return true;}
- await i.deferUpdate();
+ if(!isCurrent){await i.deferUpdate().catch(()=>{});return true;}
  const key=i.message.id;
- if(renderLocks.has(key)){await i.followUp({content:'La page est en cours de chargement.',flags:64}).catch(()=>{});return true;}
+ // Deduplicate presses before any asynchronous work. Acknowledge duplicate presses silently.
+ if(renderLocks.has(key)){await i.deferUpdate().catch(()=>{});return true;}
  renderLocks.add(key);
  try{
+  await i.deferUpdate();
   if(requested==='close'){await i.message.edit(editPayload(panel(map)));console.log('ARK NATIVE QUEST closed '+map);return true;}
   const data=memory.get(map);
-  if(!data?.catalog?.length){await i.followUp({content:'Le catalogue de cette carte n’est pas encore disponible. Réessaie dans quelques instants.',flags:64});return true;}
-  const {payload,page,pages}=await pagePayload(map,data,requested?Number(requested):1);
-  // Edit the actual public map message, never post a new message or depend on an ephemeral webhook.
+  if(!data?.catalog?.length){
+   const unavailable=panel(map,[{type:10,content:'Catalogue en cours de synchronisation. Réessaie dans quelques instants.'}]);
+   // Leave the opening button enabled.
+   unavailable.components[0].components[2]=action(map,false);
+   await i.message.edit(editPayload(unavailable));return true;
+  }
+  const n=pageOf(data,requested?Number(requested):1);
+  const started=Date.now();
+  // Update in place and lock navigation at once; no ephemeral messages.
+  await i.message.edit(loadingPanel(map,n.page,n.pages));
+  const {payload,page,pages}=await pagePayload(map,data,n.page);
   await i.message.edit(payload);
-  console.log('ARK NATIVE QUEST inline '+map+' page='+page+'/'+pages+' message='+key);
+  console.log('ARK NATIVE QUEST inline '+map+' page='+page+'/'+pages+' ms='+(Date.now()-started)+' message='+key);
  }catch(e){
   console.warn('ARK NATIVE QUEST inline error '+map+' '+(e.code||e.name)+' '+String(e.message||'').slice(0,200));
-  await i.followUp({content:'Le changement de page a échoué. Réessaie avec le même bouton.',flags:64}).catch(()=>{});
- }finally{renderLocks.delete(key);}
+  // Restore a usable, collapsed panel in the original place; never send loading spam.
+  const recovered=panel(map,[{type:10,content:'Page temporairement indisponible. Réessaie en ouvrant les quêtes.'}]);
+  recovered.components[0].components[2]=action(map,false);
+  await i.message.edit(editPayload(recovered)).catch(()=>{});
+ }finally{renderLocks.delete(key);armWarm();}
  return true;
 }
-module.exports={parseIni,panel,start,handle,pageOf,pagesControl,pagePayload,refresh,ownPanel};
+module.exports={parseIni,panel,start,handle,pageOf,pagesControl,pagePayload,refresh,ownPanel,cachedSheet,loadingPanel};

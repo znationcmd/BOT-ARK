@@ -19,11 +19,11 @@ test('open page 1, navigate page 2 and close in same public map message',async()
  const message={id:'map-message',author:{id:'bot'},flags:{has:()=>false},components:q.panel('ASTRAEOS').components,edit:async function(payload){edits.push(payload);this.components=payload.components;return this;}};
  const build=id=>({client:bot,message,guildId:'1413520544657313904',channelId:'1520214979838476460',customId:id,isButton:()=>true,deferUpdate:async()=>acks.push(id),followUp:async p=>followups.push(p),reply:async p=>followups.push(p)});
  await q.handle(build('ark-native-quests:ASTRAEOS'));
- const first=edits[0].components[0].components;assert.equal(first[2].components[0].custom_id,'ark-native-quests:ASTRAEOS:close');assert.match(first[3].content,/Page 1\/2/);assert.equal(first[4].components[2].disabled,false);assert.equal(edits[0].files.length,7);
+ const first=edits[1].components[0].components;assert.equal(first[2].components[0].custom_id,'ark-native-quests:ASTRAEOS:close');assert.match(first[3].content,/Page 1\/2/);assert.equal(first[4].components[2].disabled,false);assert.equal(edits[1].files.length,7);assert.equal(edits[0].components[0].components[2].components[0].disabled,true);
  assert.equal(acks.length,1);assert.equal(followups.length,0);
  await q.handle(build('ark-native-quests:ASTRAEOS:2:next'));
- assert.match(edits[1].components[0].components[3].content,/Page 2\/2/);
- assert.equal(edits[1].components[0].components[4].components[2].disabled,true);
+ assert.match(edits[3].components[0].components[3].content,/Page 2\/2/);
+ assert.equal(edits[3].components[0].components[4].components[2].disabled,true);
  await q.handle(build('ark-native-quests:ASTRAEOS:close'));
- assert.equal(edits[2].components[0].components.length,3);assert.equal(acks.length,3);assert.equal(followups.length,0);
+ assert.equal(edits[4].components[0].components.length,3);assert.equal(acks.length,3);assert.equal(followups.length,0);
 });
