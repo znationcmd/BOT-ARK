@@ -4,15 +4,24 @@ const assert=require('node:assert/strict');
 const {createRecruitment,QUESTIONS,isStaff,canApproveRole}=require('../src/recruitment.cjs');
 const svc=createRecruitment({key:'ark',game:'ARK',publicId:'1588296248148893849',staffId:'1588299516346507365',roleId:'1413523362851979324',announceId:'1413831345653813268',query:async()=>{throw Error('SQL not needed for rendering')}});
 const a={id:'11111111-2222-4333-8444-555555555555',step:0,status:'draft',user_id:'111111111111111111',username:'Survivant',answers:[]};
-test('recruitment UI uses eight private questions, validation and game-specific routing',()=>{
- assert.equal(QUESTIONS('ARK').length,8);
+test('recruitment UI uses eleven private questions, validation and game-specific routing',()=>{
+ assert.equal(QUESTIONS('ARK').length,11);
  assert.match(QUESTIONS('ARK')[0].label,/PvE\/PvP\/RP\)/);
  assert.doesNotMatch(QUESTIONS('ARK')[0].label,/extraction shooter/i);
  assert.match(svc.panelPayload().embeds[0].title,/CMD EXTINCTION ARK/);
  assert.equal(svc.panelPayload().components[0].components[0].custom_id,'cmd-recruit:v1:ark:start');
- assert.match(svc.dmPayload(a).embeds[0].description,/Question 1\/8/);
+ assert.match(svc.dmPayload(a).embeds[0].description,/Question 1\/11/);
  assert.equal(svc.dmPayload({...a,step:3}).components[0].components.length,3);
- assert.match(svc.dmPayload({...a,step:8}).components[0].components[0].custom_id,/submit/);
+ assert.match(svc.dmPayload({...a,step:8}).embeds[0].description,/Pourquoi souhaites-tu devenir administrateur/);
+ assert.match(svc.dmPayload({...a,step:9}).embeds[0].description,/motivations/);
+ assert.match(svc.dmPayload({...a,step:10}).embeds[0].description,/apporter au serveur/);
+ assert.match(svc.dmPayload({...a,step:11}).components[0].components[0].custom_id,/submit/);
+ assert.match(svc.panelPayload().embeds[0].description,/11 questions/);
+ assert.equal(svc.staffPayload({...a,status:'submitted',step:11}).embeds[0].fields.length,11);
+ const full=svc.staffPayload({...a,status:'submitted',step:11,username:'N'.repeat(80),answers:Array(11).fill('*'.repeat(450)),reviewer_id:'111111111111111111',acceptance_requested_at:true,role_granted_at:true,announcement_message_id:'111111111111111111',acceptance_dm_status:'sent'}).embeds[0];
+ const size=full.title.length+full.description.length+full.footer.text.length+full.fields.reduce((sum,f)=>sum+f.name.length+f.value.length,0);
+ assert.ok(size<=6000,`Embed too large: ${size}`);
+ assert.ok(full.fields.every(f=>f.value.length<=450));
  assert.equal(svc.staffPayload({...a,status:'submitted'}).embeds[0].fields.length,8);
  assert.equal(svc.staffPayload({...a,status:'accepted'}).components.length,0);
  assert.equal(svc.staffPayload({...a,status:'submitted'}).allowedMentions.parse.length,0);
