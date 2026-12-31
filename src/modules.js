@@ -1,6 +1,7 @@
 const {SlashCommandBuilder,PermissionFlagsBits}=require('discord.js');
 const crypto=require('crypto');
 const db=require('./db');
+const birthdayPanel=require('./birthday-panel');
 
 const MODULES={
  messages:{label:'Messages',channel:true},
@@ -203,6 +204,8 @@ async function handleBirthdays(client){
  const now=new Date(),day=now.getUTCDate(),month=now.getUTCMonth()+1,year=now.getUTCFullYear();
  const rows=await db.all("SELECT * FROM ark_module_records WHERE module_key='birthdays'");
  for(const row of rows){
+   // CMD EXTINCTION ARK uses the shared birthday scheduler and fixed announcement salon.
+   if(row.guild_id===birthdayPanel.GUILD)continue;
    if(Number(row.data?.day)!==day||Number(row.data?.month)!==month||Number(row.data?.lastYear||0)===year)continue;
    const sent=await send(client,row.guild_id,'birthdays',{content:`🎂 Joyeux anniversaire <@${row.user_id}> !`}).catch(()=>({sent:false}));
    if(sent.sent)await db.query("UPDATE ark_module_records SET data=jsonb_set(data,'{lastYear}',to_jsonb($2::int),true),updated_at=NOW() WHERE id=$1",[row.id,year]);
@@ -245,8 +248,11 @@ async function handle(i,client){
  }
  if(i.commandName==='anniversaire'){
   const day=i.options.getInteger('jour',true),month=i.options.getInteger('mois',true);
+  if(!birthdayPanel.validDayMonth(day,month))return reply('❌ Jour ou mois invalide.');
   await record(g,'birthdays',u,{day,month});
-  return reply(`🎂 Anniversaire enregistré : **${String(day).padStart(2,'0')}/${String(month).padStart(2,'0')}**`);
+  await reply(`🎂 Anniversaire enregistré en privé : **${String(day).padStart(2,'0')}/${String(month).padStart(2,'0')}**. Le bot te le souhaitera automatiquement.`);
+  if(g===birthdayPanel.GUILD)void birthdayPanel.announceToday(client,db);
+  return true;
  }
  const cfg=await get(g,'snippets');const name=i.options.getString('nom',true).toLowerCase();const sn=(cfg.config?.items||[]).find(x=>String(x.name||'').toLowerCase()===name);
  if(!sn)return reply('Snippet introuvable.');
