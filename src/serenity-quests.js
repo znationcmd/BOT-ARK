@@ -45,9 +45,9 @@ function parseIni(text){
  // Never expose inactive/hidden quests, hidden chain chapters or CompletionMessage.
  const catalog=[...unique.values()].map((f,index)=>{
   const hidden=yes(f.hidden),inactive=/^inactive$/i.test(f.status||''),lockedChapter=locked&&!!f.requires;
-  const masked=hidden||lockedChapter;
+  const masked=hidden;
   return {ordinal:index+1,seed:require('node:crypto').createHash('sha256').update(f.id).digest('hex').slice(0,12),
-   title:masked?(hidden?'Quête secrète':'Chapitre à débloquer'):safe(f.title,140),
+   title:masked?'Quête secrète':safe(f.title,140),
    description:masked?'':safe(f.desc,500),category:masked?'Mystère':safe(f.cat||'Quête',70),
    type:masked?'Mystère':/^daily$/i.test(f.type)?'Quotidienne':/^weekly$/i.test(f.type)?'Hebdomadaire':'Normale',
    objectives:masked?[]:objectives(f),reward:masked?'Masquée jusqu’au déblocage':rewards(f),
@@ -61,7 +61,7 @@ function parseIni(text){
 }
 
 function panel(map){const item=MAPS[map];return {
- embeds:[{title:item.label,description:'Catalogue des quêtes · 15 par page. Les quêtes secrètes ou verrouillées restent masquées jusqu’au déblocage en jeu.',color:item.color,image:{url:'attachment://'+map.toLowerCase()+'.webp'},footer:{text:'CMD ARK · Quêtes Nitrado · '+map}}],
+ embeds:[{title:item.label,description:'Catalogue des quêtes · 15 par page. Les chapitres verrouillés sont signalés ; les quêtes secrètes restent masquées.',color:item.color,image:{url:'attachment://'+map.toLowerCase()+'.webp'},footer:{text:'CMD ARK · Quêtes Nitrado · '+map}}],
  files:[{attachment:art.bannerPath(map),name:map.toLowerCase()+'.webp'}],
  components:[{type:1,components:[{type:2,style:1,custom_id:'ark-native-quests:'+map,label:'Voir les quêtes',emoji:{name:'📜'}}]}],allowedMentions:{parse:[]}
 };}

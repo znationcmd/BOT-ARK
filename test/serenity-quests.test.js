@@ -4,7 +4,7 @@ const q=require('../src/serenity-quests'),art=require('../src/quest-card-art');
 test('all configured quests, hidden information redacted and 15 per page',()=>{
  const fixture='[SerenityQuestSystem]\nLockedQuests=Hide\n'+Array.from({length:215},(_,i)=>'Quest'+(i+1)+'=Id=q'+i+'|Title=Test '+i+'|Obj=Harvest|Target=Metal|Count=20|Reward=XP:50'+(i===1?'|Hidden=1|CompletionMessage=SECRET':i===2?'|Requires=q1|HideReward=1':i===3?'|Status=Inactive':'')).join('\n');
  const p=q.parseIni(fixture);
- assert.equal(p.catalog.length,215);assert.equal(p.quests.length,212);assert.equal(p.catalog[1].title,'Quête secrète');assert.equal(p.catalog[2].title,'Chapitre à débloquer');assert.equal(p.catalog[3].status,'Désactivée');assert.doesNotMatch(JSON.stringify(p),/SECRET/);
+ assert.equal(p.catalog.length,215);assert.equal(p.quests.length,212);assert.equal(p.catalog[1].title,'Quête secrète');assert.equal(p.catalog[2].title,'Test 2');assert.equal(p.catalog[2].status,'Prérequis de progression');assert.match(p.catalog[2].reward,/masquées/);assert.equal(p.catalog[3].status,'Désactivée');assert.doesNotMatch(JSON.stringify(p),/SECRET/);
  assert.equal(q.pageOf(p,1).rows.length,15);assert.equal(q.pageOf(p,2).rows[0].ordinal,16);assert.equal(q.pageOf(p,15).rows.length,5);assert.equal(q.pageOf(p,16).page,15);
  assert.equal(q.pagesControl('ASTRAEOS',1,15)[0].components[0].disabled,true);
 });
