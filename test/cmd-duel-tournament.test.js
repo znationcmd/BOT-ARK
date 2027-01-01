@@ -1,0 +1,1 @@
+const test=require('node:test'),assert=require('node:assert/strict');const {createBracket,advance}=require('../lib/cmd-duel-tournament');test('tournament handles byes and validates winners',()=>{const b=createBracket(['a','b','c']);assert.throws(()=>advance(b,{'1-1':'x'}));const r=advance(b,{'1-1':'b'});assert.equal(advance(r,{'2-0':'a'}).champion,'a');});
