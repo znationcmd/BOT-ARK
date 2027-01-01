@@ -650,6 +650,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  const ready=new Promise((resolve,reject)=>{readyTimeout=setTimeout(()=>reject(Error('timeout')),20000);candidate.once('clientReady',()=>{clearTimeout(readyTimeout);resolve()});});
  ready.catch(()=>{});await candidate.login(token);await ready;
  publishOfficialPortal(candidate).catch(e=>console.warn('OFFICIAL PORTAL '+e.message));
+ communityEvents.selfTest(candidate,'ark').catch(e=>console.warn('community test:',e.message));
  communityEvents.backfillInterpol(candidate,'ark').catch(e=>console.warn('INTERPOL backfill:',e.message));
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
  if(globalArkPinCleanupTimer)clearInterval(globalArkPinCleanupTimer);
