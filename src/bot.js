@@ -4,7 +4,7 @@ const {t}=require('../public/locales');
 const {fail}=require('./errors');
 const discordTools=require('./discord-tools');
 const modules=require('./modules');
-const communityEvents=require('../lib/community-member-events')
+const communityEvents=require('../lib/community-member-events');
 const finiacCheck=require('../lib/finiac-check');
 const coffre=require('./coffre-discord');
 const cmdMarket=require('./cmd-market');
@@ -640,7 +640,7 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  candidate=new Client({intents,partials:[Partials.Message,Partials.Channel,Partials.Reaction]});candidate.on('error',e=>console.error('Discord :',e.code||e.name));candidate.on('shardDisconnect',()=>{lastError='discordDisconnected';console.warn('Discord déconnecté — discord.js tente la reconnexion automatiquement')});candidate.on('shardResume',()=>{lastError=null;console.log('BOT ARK reconnecté à Discord')});candidate.on('invalidated',()=>{lastError='discordInvalidated';console.error('Session Discord invalidée — redémarrage de la connexion');setTimeout(()=>start().catch(()=>{}),5000).unref()});
  candidate.on('interactionCreate',i=>onInteraction(i).catch(e=>console.error('Commande Discord :',e.code||e.name)));
  candidate.on('guildCreate',g=>s.guild(g.id,g.name).catch(()=>{}));
- candidate.on('guildMemberAdd',m=>{modules.handleJoin(candidate,m).catch(e=>console.error('Arrivée Discord :',e.code||e.name));communityEvents.onJoin(m,'ark').catch(console.error)});
+ candidate.on('guildMemberAdd',m=>{modules.handleJoin(candidate,m).catch(e=>console.error('Arrivée Discord :',e.code||e.name));communityEvents.onJoin(m,'ark',finiacCheck.check).catch(console.error)});
  candidate.on('guildMemberRemove',m=>{modules.handleLeave(candidate,m).catch(e=>console.error('Départ Discord :',e.code||e.name));communityEvents.onLeave(m,'ark').catch(console.error)});
  candidate.on('messageReactionAdd',(r,u)=>modules.handleReaction(candidate,r,u).catch(e=>console.error('Starboard :',e.code||e.name)));
  candidate.on('messageUpdate',async (_old,updated)=>{try{if(updated.partial)updated=await updated.fetch();if(updated.guildId&&!updated.author?.bot)await riddlesRotation.answer(updated,db)}catch(e){console.warn('ARK riddle edited answer',e.code||e.message)}});
