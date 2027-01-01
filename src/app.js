@@ -136,6 +136,8 @@ function app(){
  route('post','/api/premium/redeem',login,scope,async(req,res)=>res.json(await premium.redeem(req.g,actor(req),String(req.body.code||''))));
  route('post','/api/premium/servers',login,scope,async(req,res)=>res.json(await premium.registerServer(req.g,actor(req),req.body.label,req.body.serviceId)));
  route('delete','/api/premium/servers/:id',login,scope,async(req,res)=>res.json(await premium.removeServer(req.g,req.params.id)));
+ route('post','/api/tools/breeding',login,async(req,res)=>{try{const {inheritance,targetProbability}=require('../lib/cmd-breeding');const stats=inheritance(req.body||{});res.json({stats,probability:targetProbability(stats)});}catch(e){res.status(400).json({error:'invalid_breeding_input'});}});
+ route('post','/api/tools/mutations',login,async(req,res)=>{try{res.json(require('../lib/cmd-mutations').mutationProbability(req.body||{}));}catch(e){res.status(400).json({error:'invalid_mutation_input'});}});
  route('get','/api/premium/admin',login,owner,scope,async(req,res)=>res.json(await premium.admin(req.g)));
  route('post','/api/premium/admin/code',login,owner,async(req,res)=>res.json(await premium.generateCode(actor(req),String(req.body.product||''),String(req.body.billing||''))));
  route('post','/api/premium/admin/approve/:id',login,owner,async(req,res)=>res.json(await premium.approvePayment(actor(req),req.params.id)));
