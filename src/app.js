@@ -131,6 +131,7 @@ function app(){
    const result=await bot.tribePermissions(req.g,actor(req),req.session.role==='owner',req.body);
    await s.audit(req.g,actor(req),'tribe.permissions.updated');res.json(result);
   });
+ route('get','/settings/event-channels',login,async(req,res)=>res.type('html').send(require('./event-channels-page')()));
  route('get','/api/event-channels',login,staff,scope,async(req,res)=>{
   const channels=await bot.guildChannels(req.g);
   const row=await db.one('SELECT config FROM ark_guilds WHERE id=$1',[req.g]);
@@ -139,7 +140,7 @@ function app(){
  route('post','/api/event-channels',login,staff,scope,async(req,res)=>{
   const allowed=['welcome','leave','logs','killfeed','build','alerts','restart'];
   const available=await bot.guildChannels(req.g);
-  const ids=new Set((Array.isArray(available)?available:available.channels||[]).map(c=>String(c.id)));
+  const ids=new Set((Array.isArray(available)?available:available.channels||[]).filter(c=>c.type===0||c.type===5).map(c=>String(c.id)));
   const selected={};
   for(const key of allowed){const id=String(req.body?.[key]||'').trim();if(id&&!ids.has(id))return res.status(400).json({error:'Salon non autorisé : '+key});selected[key]=id;}
   const imageId=String(req.body?.restartImageMessageId||'').trim();
