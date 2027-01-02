@@ -775,15 +775,15 @@ async function restartNotice(client){
   await require('./panel-photo').decorate(ch,'1587453989601943592',background);
  }
  const sharp=require('sharp');
- const base=await sharp(background.files[0].attachment).resize({width:768,withoutEnlargement:true}).removeAlpha().png().toBuffer();
+ const base=await sharp(background.files[0].attachment).resize({width:480,withoutEnlargement:true}).removeAlpha().png().toBuffer();
  const meta=await sharp(base).metadata(),frames=[];
  const clock=(r,t)=>{if(!r.next)return '--:--:--';const sec=Math.max(0,Math.ceil((r.next-t)/1000));return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,'0')).join(':');};
  const frameStart=Date.now();
- for(let i=0;i<60;i++){
- const overlay='<svg xmlns="http://www.w3.org/2000/svg" width="'+meta.width+'" height="'+meta.height+'" viewBox="0 0 1536 1024" preserveAspectRatio="none">'+ordered.map((r,j)=>{const x=[279,778,1273][j],c=colors[r.map],bg=['#061b09','#200707','#180923'][j];return '<rect x="'+(x-165)+'" y="704" width="330" height="66" rx="8" fill="'+bg+'"/><text x="'+x+'" y="755" text-anchor="middle" fill="'+c+'" font-family="monospace" font-size="54" font-weight="bold">'+clock(r,frameStart+i*1000)+'</text>';}).join('')+'</svg>';
+ for(let i=0;i<12;i++){
+ const overlay='<svg xmlns="http://www.w3.org/2000/svg" width="'+meta.width+'" height="'+meta.height+'" viewBox="0 0 1536 1024" preserveAspectRatio="none">'+ordered.map((r,j)=>{const x=[279,778,1273][j],c=colors[r.map],bg=['#061b09','#200707','#180923'][j];return '<rect x="'+(x-165)+'" y="704" width="330" height="66" rx="8" fill="'+bg+'"/><text x="'+x+'" y="755" text-anchor="middle" fill="'+c+'" font-family="monospace" font-size="54" font-weight="bold">'+clock(r,frameStart+i*5000)+'</text>';}).join('')+'</svg>';
  frames.push(await sharp(base).composite([{input:Buffer.from(overlay)}]).removeAlpha().raw().toBuffer());
  }
- const gif=await sharp(Buffer.concat(frames),{raw:{width:meta.width,height:meta.height*frames.length,channels:3,pageHeight:meta.height}}).gif({delay:Array(60).fill(1000),loop:1,colours:128,dither:0,effort:1}).toBuffer();
+ const gif=await sharp(Buffer.concat(frames),{raw:{width:meta.width,height:meta.height*frames.length,channels:3,pageHeight:meta.height}}).gif({delay:Array(12).fill(5000),loop:1,colours:128,dither:0,effort:1}).toBuffer();
 
  const urgent=ordered.filter(r=>r.next&&r.next-now<=180000&&r.next>now);
  const payload={embeds:[{title:'🔄 PROCHAINS REDÉMARRAGES',color:urgent.length?0xe74c3c:0x7949dd,image:{url:'attachment://restart.gif'},footer:{text:'Planning Nitrado • Actualisation toutes les minutes'}}],files:[{attachment:gif,name:'restart.gif'}],allowedMentions:{parse:[]}};
