@@ -77,7 +77,10 @@ async function tick(client,db){
  posted=current?await current.edit({...payload(bytes),attachments:[]}):await ch.send(payload(bytes));
  }
  const checked=await ch.messages.fetch({message:posted.id,force:true});
- if(!checked.attachments.size||checked.components?.[0]?.components?.[0]?.url!==URL||!checked.embeds?.[0]?.image)throw Error('ARK vote panel verification failed');
+ const button=checked.components?.[0]?.components?.[0];const actualUrl=button?.url||button?.data?.url||button?.toJSON?.()?.url;
+ const embedImage=checked.embeds?.[0]?.image||checked.embeds?.[0]?.data?.image;
+ console.log('ARK vote verification details attachments='+checked.attachments.size+' url='+actualUrl+' embedImage='+Boolean(embedImage));
+ if(!checked.attachments.size||actualUrl!==URL||!embedImage)throw Error('ARK vote panel verification failed');
  for(const m of ours.values())if(m.id!==posted.id){await m.delete();console.log('ARK vote duplicate removed '+m.id);}
  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[KEY,JSON.stringify({id:posted.id,at:Date.now(),version:VERSION})]);
  console.log('ARK unified CMD vote verified message='+posted.id+' image=true bytes='+bytes.length+' sha256='+hash+' url='+URL);
