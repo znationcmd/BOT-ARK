@@ -4,6 +4,13 @@ async function panelPhoto(channel,id){
  const saved=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
  if(saved)return Buffer.from(saved.value,'base64');
  let message=await channel.messages.fetch(id).catch(()=>null);
+ if(!message&&channel.guild){
+  for(const other of channel.guild.channels.cache.values()){
+   if(other.id===channel.id||!other.messages?.fetch)continue;
+   message=await other.messages.fetch(id).catch(()=>null);
+   if(message)break;
+  }
+ }
  let attachment=message?.attachments?.first();
  if(!attachment){const recent=await channel.messages.fetch({limit:100});attachment=Array.from(recent.values()).flatMap(m=>Array.from(m.attachments.values())).find(a=>a.id===id);}
  if(!attachment)throw Error('Panel photo not found '+id);
