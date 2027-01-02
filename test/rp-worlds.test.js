@@ -87,3 +87,10 @@ test('dashboard renders disabled and enabled RP worlds with the same isolation s
  let html=await vm.runInContext('rpView()',context);assert.match(html,/EXTINCTION RP/);assert.match(html,/Astraeos/);assert.match(html,/rp-world-identity/);assert.match(html,/rp-world-salary/);assert.match(html,/Contrats &amp; quêtes/);
  disabled=true;html=await vm.runInContext('rpView()',context);assert.match(html,/RP DÉSACTIVÉ/);assert.doesNotMatch(html,/rp-world-salary/);assert.match(html,/Portefeuille général/);
 });
+test('new Discord RP command preserves legacy profile and configurer without duplicate global registration',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const bot=fs.readFileSync(path.join(__dirname,'../src/bot.js'),'utf8'),discord=fs.readFileSync(path.join(__dirname,'../src/rp-discord.js'),'utf8');
+ assert.match(bot,/discordTools\.commands\(\)\.filter\(c=>c\.toJSON\(\)\.name!=='rp'\)/);
+ for(const name of ['profil','configurer','fiche','mondes','identite','payer','registre'])assert.ok(discord.includes("sub('"+name+"'"));
+ assert.match(discord,/\['profil','configurer'\]\.includes\(i\.options\.getSubcommand\(false\)\)/);
+});
