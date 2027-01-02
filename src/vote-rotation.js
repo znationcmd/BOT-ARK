@@ -3,16 +3,16 @@ const fs=require('fs');
 const path=require('path');
 const crypto=require('crypto');
 const CHANNEL='1587179845069181124';
-const URL='https://top-serveurs.net/arksa/vote/ark-extinction-pve-cross-play';
+const URL='https://cmd-top-serveur-production.up.railway.app/jeu/vote/serveur/4e2a2bad-89a4-4b37-93be-9de6b8b20185';
 const KEY='ark_vote_rotation:'+CHANNEL;
 const PERIOD=2*60*60*1000;
-const VERSION='vote-image-optional-v5';
+const VERSION='cmd-unified-v6';
 const FALLBACK_IMAGE='https://media.discordapp.net/attachments/1587179845069181124/1587185804722045200/ark.webp?ex=6b340578&is=6b32b3f8&hm=792bed3905f39a41105ac3000f2b08a485f769ee491a7a3d704fe28edc670c56&format=webp&width=1280&height=853';
 const SOURCE_ATTACHMENT='1587185804722045200';
 const SOURCE_MESSAGE='1587188333535166674';
 const TITLE='🦖 CMD EXTINCTION ARK — VOTE POUR LE SERVEUR';
 let running=false;
-function payload(imageBuffer){const p={embeds:[{title:TITLE,description:'🔥 Soutiens notre communauté ARK: Survival Ascended !\n\n⭐ Vote pour **CMD EXTINCTION ARK** sur Top-Serveurs. Chaque vote aide le serveur à gagner en visibilité.\n\n🎮 **Astraeos • Ragnarok • Dragontopia**\n💜 Merci à tous pour votre soutien !',color:0x9b40e8}],components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur Top-Serveurs',url:URL}]}],allowedMentions:{parse:[]}};if(imageBuffer){p.embeds[0].image={url:'attachment://ark-vote.webp'};p.files=[{attachment:imageBuffer,name:'ark-vote.webp'}];}return p;}
+function payload(imageBuffer){const p={embeds:[{title:TITLE,description:'🔥 Soutiens notre communauté ARK: Survival Ascended !\n\n⭐ Vote pour **CMD EXTINCTION ARK** et partage ton avis. Chaque vote aide notre communauté à gagner en visibilité.\n\n🔗 '+URL+'\n\n⏱️ **Un vote toutes les 2 heures.**\n\n🎮 **Astraeos • Ragnarok • Dragontopia**\n💜 Merci à tous pour votre soutien !',color:0x9b40e8}],components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter pour CMD EXTINCTION ARK',url:URL}]}],allowedMentions:{parse:[]}};if(imageBuffer){p.embeds[0].image={url:'attachment://ark-vote.webp'};p.files=[{attachment:imageBuffer,name:'ark-vote.webp'}];}return p;}
 async function banner(ch,current){
  const dir=process.env.CMD_ASSETS_DIR||'/cmd-assets';
  const file=path.join(dir,'ark-vote.webp');
@@ -42,13 +42,6 @@ async function banner(ch,current){
 function isOurs(m,bot){return m?.author?.id===bot&&m.embeds?.[0]?.title===TITLE;}
 const CMD_TITLE='🦖 CMD EXTINCTION ARK — VOTE SUR CMD TOP SERVEUR';
 const CMD_KEY='ark_cmd_vote_rotation:'+CHANNEL;
-async function cmdTick(ch,client,db,recent,current){
- const state=await db.one('SELECT value FROM ark_system WHERE key=$1',[CMD_KEY]);let saved={};try{saved=JSON.parse(state?.value||'{}')}catch{}
- const existing=recent.find(m=>m.author?.id===client.user.id&&m.embeds?.[0]?.title===CMD_TITLE);
- if(existing&&Date.now()-Number(saved.at||existing.createdTimestamp)<PERIOD)return;
- const p=payload(await banner(ch,current).catch(e=>{console.warn('ARK vote artwork missing; publishing text panel',e.message);return null;}));p.embeds[0].title=CMD_TITLE;p.embeds[0].description='🚀 **NOUVEAU SITE DE VOTE — EXCLUSIVITÉ CMD**\n\nDécouvrez **CMD TOP SERVEUR**, notre nouvelle plateforme de vote et de classement gaming !\n\n⭐ Soutiens CMD EXTINCTION ARK, vote toutes les 2 heures et partage ton avis.\n\n🎮 **Astraeos • Ragnarok • Dragontopia**\n💜 Merci à tous pour votre soutien !';p.components[0].components[0].label='🗳️ Voter sur CMD TOP SERVEUR';p.components[0].components[0].url='https://cmd-top-serveur-production.up.railway.app/jeu/vote/serveur/4e2a2bad-89a4-4b37-93be-9de6b8b20185';
- const posted=await ch.send(p);await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[CMD_KEY,JSON.stringify({id:posted.id,at:Date.now()})]);if(existing)await existing.delete().catch(()=>{});console.log('CMD TOP SERVEUR vote panel posted channel='+CHANNEL+' message='+posted.id);
-}
 async function notifyVotes(client,db){
  await db.query('ALTER TABLE shared_top_server_votes ADD COLUMN IF NOT EXISTS cmd_voter_id text, ADD COLUMN IF NOT EXISTS cmd_notified_at timestamptz, ADD COLUMN IF NOT EXISTS cmd_nickname text');
  const rows=await db.all("SELECT id,server_id,cmd_voter_id,cmd_nickname,created_at FROM shared_top_server_votes WHERE server_id IN ($1,$2) AND cmd_voter_id IS NOT NULL AND cmd_notified_at IS NULL ORDER BY created_at LIMIT 50",['4e2a2bad-89a4-4b37-93be-9de6b8b20185','0d72a228-7ad2-4fe9-9bb1-249076c5fcd9']);
@@ -66,7 +59,29 @@ async function notifyVotes(client,db){
  console.log('CMD vote notification delivered '+v.id);
  }
 }
-async function tick(client,db){if(running||!client?.isReady())return;running=true;try{await notifyVotes(client,db).catch(e=>console.warn('CMD vote notification',e.message));const ch=await client.channels.fetch(CHANNEL);if(!ch?.messages||!ch.isTextBased())throw Error('vote_channel_unavailable');const state=await db.one('SELECT value FROM ark_system WHERE key=$1',[KEY]);let saved={};try{saved=JSON.parse(state?.value||'{}')}catch{}const recent=await ch.messages.fetch({limit:100});const ours=recent.filter(m=>isOurs(m,client.user.id));let current=ours.get(saved.id)||ours.first();await cmdTick(ch,client,db,recent,current).catch(e=>console.warn('CMD TOP SERVEUR vote panel',e.message));for(const m of ours.values())if(m.id!==current?.id)await m.delete().catch(e=>console.warn('ARK vote duplicate cleanup',e.code||e.message));if(current&&saved.version!==VERSION){await current.edit(payload(await banner(ch,current).catch(e=>{console.warn('ARK vote artwork missing; keeping text panel',e.message);return null;})));await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[KEY,JSON.stringify({id:current.id,at:Number(saved.at||current.createdTimestamp),version:VERSION})]);console.log('ARK vote panel updated image channel='+CHANNEL+' message='+current.id);return;}
-if(current&&Date.now()-Number(saved.at||current.createdTimestamp)<PERIOD)return;const imageBytes=await banner(ch,current).catch(e=>{console.warn('ARK vote artwork missing; publishing text panel',e.message);return null;});const posted=await ch.send(payload(imageBytes));if(current)await current.delete().catch(e=>console.warn('ARK vote old message cleanup',e.code||e.message));await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[KEY,JSON.stringify({id:posted.id,at:Date.now(),version:VERSION})]);console.log('ARK vote panel posted channel='+CHANNEL+' message='+posted.id+' period=2h');}finally{running=false;}}
+async function tick(client,db){
+ if(running||!client?.isReady())return;running=true;
+ try{
+ await notifyVotes(client,db).catch(e=>console.warn('CMD vote notification',e.message));
+ const ch=await client.channels.fetch(CHANNEL);if(!ch?.messages||!ch.isTextBased())throw Error('vote_channel_unavailable');
+ const recent=await ch.messages.fetch({limit:100});
+ const ours=recent.filter(m=>m.author?.id===client.user.id&&[TITLE,CMD_TITLE].includes(m.embeds?.[0]?.title));
+ const current=ours.find(m=>m.embeds?.[0]?.title===TITLE&&m.attachments.size)||ours.find(m=>m.embeds?.[0]?.title===CMD_TITLE)||ours.first();
+ const bytes=await banner(ch,current);
+ const file=path.join(process.env.CMD_ASSETS_DIR||'/cmd-assets','ark-vote.webp');
+ if(!fs.existsSync(file)||!fs.readFileSync(file).equals(bytes))throw Error('ARK vote archive not verified; preserving existing panels');
+ const hash=crypto.createHash('sha256').update(bytes).digest('hex');
+ const state=await db.one('SELECT value FROM ark_system WHERE key=$1',[KEY]);let saved={};try{saved=JSON.parse(state?.value||'{}')}catch{}
+ let posted=current;
+ if(!current||saved.version!==VERSION||saved.id!==current.id||!current.attachments.size||current.components?.[0]?.components?.[0]?.url!==URL){
+ posted=current?await current.edit({...payload(bytes),attachments:[]}):await ch.send(payload(bytes));
+ }
+ const checked=await ch.messages.fetch({message:posted.id,force:true});
+ if(!checked.attachments.size||checked.components?.[0]?.components?.[0]?.url!==URL||!checked.embeds?.[0]?.image)throw Error('ARK vote panel verification failed');
+ for(const m of ours.values())if(m.id!==posted.id){await m.delete();console.log('ARK vote duplicate removed '+m.id);}
+ await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[KEY,JSON.stringify({id:posted.id,at:Date.now(),version:VERSION})]);
+ console.log('ARK unified CMD vote verified message='+posted.id+' image=true bytes='+bytes.length+' sha256='+hash+' url='+URL);
+ }finally{running=false;}
+}
 function start(client,db){tick(client,db).catch(e=>console.warn('ARK vote initial',e.code||e.message));const timer=setInterval(()=>tick(client,db).catch(e=>console.warn('ARK vote cycle',e.code||e.message)),60*1000);timer.unref?.();return()=>clearInterval(timer);}
 module.exports={start,tick};
