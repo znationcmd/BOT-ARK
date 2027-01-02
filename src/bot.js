@@ -767,7 +767,13 @@ async function restartNotice(client){
  const remaining=r=>{if(!r.next)return '--:--';const m=Math.max(0,Math.ceil((r.next-now)/60000));return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="510"><rect width="1000" height="510" rx="24" fill="#100b26"/><text x="500" y="58" fill="#ffffff" font-size="35" font-family="sans-serif" font-weight="bold" text-anchor="middle">RESTART DES SERVEURS</text>'+ordered.map((r,i)=>{const y=85+i*122,c=colors[r.map];return '<rect x="30" y="'+y+'" width="940" height="108" rx="15" fill="#1b1436" stroke="'+c+'" stroke-width="3"/><text x="60" y="'+(y+44)+'" fill="'+c+'" font-family="sans-serif" font-size="28" font-weight="bold">'+names[r.map]+'</text><text x="60" y="'+(y+80)+'" fill="#ffffff" font-family="sans-serif" font-size="19">PROCHAIN RESTART DANS</text><text x="930" y="'+(y+75)+'" fill="'+c+'" font-family="monospace" font-size="62" text-anchor="end">'+remaining(r)+'</text>';}).join('')+'<text x="500" y="480" fill="#c6a5ff" font-family="sans-serif" font-size="26" text-anchor="middle">CMD EXTINCTION ARK</text></svg>';
  const background={embeds:[{}]};
- await require('./panel-photo').decorate(ch,String(restartSettings.imageMessageId||'1587453989601943592'),background);
+ try{
+  await require('./panel-photo').decorate(ch,String(restartSettings.imageMessageId||'1587453989601943592'),background);
+ }catch(e){
+  if(!restartSettings.imageMessageId)throw e;
+  console.warn('ARK custom restart image unavailable; using official background:',e.message);
+  await require('./panel-photo').decorate(ch,'1587453989601943592',background);
+ }
  const sharp=require('sharp');
  const base=await sharp(background.files[0].attachment).resize({width:768,withoutEnlargement:true}).removeAlpha().png().toBuffer();
  const meta=await sharp(base).metadata(),frames=[];
