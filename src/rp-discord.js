@@ -8,7 +8,11 @@ function commands(){
  const sub=(n,d,fn)=>cmd.addSubcommand(s=>fn(s.setName(n).setDescription(d)));
  sub('mondes','Lister les cartes RP disponibles',s=>s);
  sub('identite','Créer ou modifier ton identité RP',s=>s.addStringOption(map).addStringOption(o=>str(o,'nom','Nom RP',true,60)).addStringOption(o=>str(o,'origine','Origine fictive',false,100)).addStringOption(o=>str(o,'bio','Biographie RP',false,500)));
- sub('profil','Consulter ton identité et ta banque RP',s=>s.addStringOption(map));
+ // Preserve the two legacy global RP subcommands; the handler below leaves them
+ // to discord-tools.js, while the per-map identity uses /rp fiche.
+ sub('profil','Voir un profil classique',s=>s.addUserOption(o=>o.setName('joueur').setDescription('Joueur').setRequired(false)));
+ sub('configurer','Configurer ton profil classique',s=>s.addStringOption(o=>str(o,'metier','Métier',true,60)).addStringOption(o=>str(o,'faction','Faction',false,60)).addStringOption(o=>str(o,'bio','Bio RP',false,300)));
+ sub('fiche','Consulter ton identité et ta banque RP sur une carte',s=>s.addStringOption(map));
  sub('metier','Choisir un métier configuré sur la carte',s=>s.addStringOption(map).addStringOption(o=>str(o,'nom','Nom du métier',true,48)));
  sub('salaire','Recevoir ton salaire quotidien RP',s=>s.addStringOption(map));
  sub('payer','Payer un autre personnage de cette carte',s=>s.addStringOption(map).addUserOption(o=>o.setName('joueur').setDescription('Joueur Discord').setRequired(true)).addIntegerOption(o=>o.setName('montant').setDescription('Crédits RP').setRequired(true).setMinValue(1).setMaxValue(1000000000)));
@@ -24,7 +28,7 @@ const safe=s=>String(s??'').replace(/[\x60*_~<>@]/g,'').slice(0,160);
 function staff(i){return i.guild?.ownerId===i.user.id||i.memberPermissions?.has(P.Administrator)||i.memberPermissions?.has(P.ManageGuild);}
 async function handle(i){
  if(!i.isChatInputCommand?.()||i.commandName!=='rp')return false;
- if(!i.guildId)return false;
+ if(!i.guildId||['profil','configurer'].includes(i.options.getSubcommand(false)))return false;
  await i.deferReply({flags:MessageFlags.Ephemeral});
  const g=i.guildId,u=i.user.id,admin=Boolean(staff(i));
  try{
@@ -33,10 +37,10 @@ async function handle(i){
   if(c==='mondes'){
    const {worlds}=await rp.list(g,admin);
    out=worlds.length?worlds.map(w=>'**'+safe(w.label)+'** — `'+w.key+'` · '+(w.config.enabled?'RP actif':'RP désactivé')).join('\n'):'Aucune carte RP active. Le fondateur peut en activer une dans le dashboard.';
-  }else if(c==='profil'||c==='registre'){
+  }else if(c==='fiche'||c==='registre'){
    const world=await rp.get(g,mapKey,u,admin);
    if(!world.config.enabled)out='RP désactivé pour '+world.label+'.';
-   else if(c==='profil'){
+   else if(c==='fiche'){
     const p=world.profile;
     out='**'+safe(world.label)+' • EXTINCTION RP**\n'+(p?'Nom : '+safe(p.name)+'\nMétier : '+safe(p.job)+'\nBanque : '+p.balance+' '+safe(world.config.currency):'Aucune identité. Utilise /rp identite.')+'\nMétiers : '+Object.keys(world.config.jobs).map(safe).join(', ');
    }else{
