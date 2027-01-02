@@ -781,7 +781,7 @@ async function restartNotice(client){
 
  const urgent=ordered.filter(r=>r.next&&r.next-now<=180000&&r.next>now);
  const payload={embeds:[{title:'🔄 PROCHAINS REDÉMARRAGES',color:urgent.length?0xe74c3c:0x7949dd,image:{url:'attachment://restart.gif'},footer:{text:'Planning Nitrado • Actualisation toutes les minutes'}}],files:[{attachment:gif,name:'restart.gif'}],allowedMentions:{parse:[]}};
- const key='ark_restart_notice:panel',prior=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
+ const key='ark_restart_notice:panel:'+ch.guildId+':'+ch.id,prior=await db.one('SELECT value FROM ark_system WHERE key=$1',[key]);
  const existing=prior?await ch.messages.fetch(prior.value).catch(()=>null):null;
  const msg=existing?await existing.edit({...payload,attachments:[]}):await ch.send(payload);
  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,msg.id]);
