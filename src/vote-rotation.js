@@ -64,16 +64,17 @@ async function tick(client,db){
  try{
  await notifyVotes(client,db).catch(e=>console.warn('CMD vote notification',e.message));
  const ch=await client.channels.fetch(CHANNEL);if(!ch?.messages||!ch.isTextBased())throw Error('vote_channel_unavailable');
+ const state=await db.one('SELECT value FROM ark_system WHERE key=$1',[KEY]);let saved={};try{saved=JSON.parse(state?.value||'{}')}catch{}
  const recent=await ch.messages.fetch({limit:100});
+ if(saved.id&&!recent.has(saved.id)){const previous=await ch.messages.fetch(saved.id).catch(e=>{if(Number(e.code)===10008)return null;throw e;});if(previous)recent.set(previous.id,previous);}
  const ours=recent.filter(m=>m.author?.id===client.user.id&&[TITLE,CMD_TITLE].includes(m.embeds?.[0]?.title));
- const current=ours.find(m=>m.embeds?.[0]?.title===TITLE&&m.attachments.size)||ours.find(m=>m.embeds?.[0]?.title===CMD_TITLE)||ours.first();
+ const current=ours.get(saved.id)||ours.find(m=>m.embeds?.[0]?.title===TITLE&&m.attachments.size)||ours.find(m=>m.embeds?.[0]?.title===CMD_TITLE)||ours.first();
  const bytes=await banner(ch,current);
  const file=path.join(process.env.CMD_ASSETS_DIR||'/cmd-assets','ark-vote.webp');
  if(!fs.existsSync(file)||!fs.readFileSync(file).equals(bytes))throw Error('ARK vote archive not verified; preserving existing panels');
  const hash=crypto.createHash('sha256').update(bytes).digest('hex');
- const state=await db.one('SELECT value FROM ark_system WHERE key=$1',[KEY]);let saved={};try{saved=JSON.parse(state?.value||'{}')}catch{}
  let posted=current;
- if(!current||saved.version!==VERSION||saved.id!==current.id||!current.attachments.size||current.components?.[0]?.components?.[0]?.url!==URL){
+ if(!current||saved.version!==VERSION||saved.id!==current.id||!current.attachments.size||(current.components?.[0]?.components?.[0]?.url||current.components?.[0]?.components?.[0]?.data?.url)!==URL){
  posted=current?await current.edit({...payload(bytes),attachments:[]}):await ch.send(payload(bytes));
  }
  const checked=await ch.messages.fetch({message:posted.id,force:true});
