@@ -139,6 +139,10 @@ async function guildAccess(guildId,userId){
     return isManager(guild,member)?'admin':'player';
   }catch{return null}
 }
+async function recurringFounder(guildId,userId){
+ if(!client?.isReady()||!/^\d{15,22}$/.test(userId))return false;
+ try{const guild=await client.guilds.fetch(guildId);const member=await guild.members.fetch({user:userId,force:true});return guild.ownerId===userId||(member.permissions.has(P.Administrator)&&member.roles.cache.some(r=>r.name.trim().normalize('NFKC').toLowerCase()==='fondateur'));}catch{return false;}
+}
 async function accessibleGuilds(userId){
   if(!client?.isReady()||!userId)return[];
   const out=[];
@@ -831,7 +835,7 @@ async function restartNotice(client){
 }
 
 const moduleTimer=setInterval(()=>{restartNotice(client).catch(e=>console.warn('ARK restart notice',e.message));monthlyColor(client).catch(e=>console.warn('Monthly color',e.message));modules.tick(client).catch(()=>{});extinctionCasino.panel(client).catch(e=>console.warn('Casino panel',e.message));extinctionDuel.panels(client).catch(e=>console.warn('Duel panels',e.message));extinctionGiveaway.tick(client).catch(e=>console.warn('Extinction giveaway',e.message));extinctionLottery.tick(client).catch(e=>console.warn('Extinction lottery',e.message))},60000);moduleTimer.unref();
-module.exports={start,status,tribePermissions,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{recruitment.stop();stopRiddles();stopJokes();stopVotes();clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
+module.exports={start,status,recurringFounder,tribePermissions,installedGuilds,accessibleGuilds,guildAccess,guildChannels,guildRoles,verify,createTicketChannel,closeTicketChannel,mirrorMessage,deliverRole,commands,adminGuilds,adminStructure,adminMessages,adminWebhooks,adminExtras,adminAction,stop:()=>{recruitment.stop();stopRiddles();stopJokes();stopVotes();clearInterval(auditTimer);clearInterval(moduleTimer);clearInterval(marketPanelTimer);client?.destroy()}};
 
 
 async function publishOfficialPortal(bot){

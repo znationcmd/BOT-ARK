@@ -150,6 +150,27 @@ function app(){
    ['ark_restart_notice:settings:'+req.g,JSON.stringify({channelId:selected.restart,imageMessageId:imageId})]);
   res.json({ok:true,selected});
  });
+ const recurring=require('./recurring-messages.cjs').createStore(db);
+ const recurringScope=async(req,res,next)=>{
+  const guild=String(req.session.guildId||'');
+  if(!/^\d{15,22}$/.test(guild)||req.query.guild&&String(req.query.guild)!==guild)fail('forbidden',403);
+  const uid=String(req.session.discordAccountUserId||req.session.user||'');
+  if(req.session.role!=='owner'&&!await bot.recurringFounder(guild,uid))fail('forbidden',403);
+  if(!bot.installedGuilds().some(g=>String(g.id)===guild))fail('notFound',404);
+  req.g=guild;next();
+ };
+ route('get','/api/recurring-messages',login,recurringScope,async(req,res)=>{
+  if(req.query.image){const img=await recurring.getImage(req.g,String(req.query.image));if(!img)return res.sendStatus(404);const [,kind,bytes]=/^data:image\/(png|jpeg|gif|webp);base64,(.+)$/.exec(img);return res.type('image/'+kind).send(Buffer.from(bytes,'base64'));}
+  const channels=(await bot.guildChannels(req.g)).filter(c=>[0,5].includes(c.type));res.json({guildId:req.g,channels,items:await recurring.list(req.g)});
+ });
+ route('post','/api/recurring-messages',login,recurringScope,async(req,res)=>{
+  const body=req.body||{};
+  if(body.action==='delete')await recurring.remove(req.g,String(body.id||''));
+  else if(body.action==='publish')await recurring.publishNow(req.g,String(body.id||''));
+  else if(body.action==='save')await recurring.save(req.g,body,(await bot.guildChannels(req.g)).filter(c=>[0,5].includes(c.type)));
+  else fail('invalidInput',400);
+  res.json({ok:true});
+ });
  route('get','/api/settings',login,staff,scope,async(req,res)=>{const row=await db.one('SELECT config FROM ark_guilds WHERE id=$1',[req.g]);if(!row)fail('notFound',404);res.json(safeConfig(row.config))});
  route('post','/api/settings',login,staff,scope,async(req,res)=>{const input=v.settings.parse(req.body);const {nitrado_token,...config}=input;if(nitrado_token)config.nitrado_token_enc=vault.encrypt(nitrado_token);await db.query('UPDATE ark_guilds SET config=config||$2::jsonb WHERE id=$1',[req.g,JSON.stringify(config)]);await s.audit(req.g,actor(req),'settings.updated');res.json({ok:true})});
  route('post','/api/settings/webhook',login,staff,scope,async(req,res)=>{const token=crypto.randomBytes(32).toString('base64url');await db.query('UPDATE ark_guilds SET config=config||$2::jsonb WHERE id=$1',[req.g,JSON.stringify({webhook_secret_hash:s.sha(token)})]);await s.audit(req.g,actor(req),'webhook.rotated');res.json({secret:token,url:process.env.PUBLIC_BASE_URL+'/api/webhook/'+req.g})});

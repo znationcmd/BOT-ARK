@@ -47,6 +47,7 @@ async function list(guildId){
 }
 async function save(guildId,key,input){
  validateKey(key);
+ if(key==='recurring')throw Object.assign(new Error('Utilise la rubrique Messages récurrents du dashboard.'),{status:400,code:'invalidInput'});
  const current=await get(guildId,key);
  const config={...(current.config||{}),...(input.config||{})};
  const enabled=input.enabled===undefined?current.enabled:Boolean(input.enabled);
@@ -181,23 +182,21 @@ async function handleReaction(client,reaction,user){
  const sent=await send(client,g,'starboard',{content:`${emoji} **Starboard** · ${message.author}\n${message.content||'(message sans texte)'}\n${message.url}`});
  if(sent.sent)await record(g,'starboard',message.author?.id||'',{messageId:message.id,sourceChannelId:message.channelId,starCount:reaction.count});
 }
+const recurring=require('./recurring-messages.cjs').createStore(db);
+const runRecurring=require('./recurring-messages.cjs').createRunner(recurring);
+let migratingRecurring=false;
 async function handleRecurring(client){
- if(!client?.isReady())return;
- const rows=await db.all("SELECT * FROM ark_module_settings WHERE module_key='recurring' AND enabled=true");
- const now=Date.now();
- for(const row of rows){
-   const items=Array.isArray(row.config?.items)?row.config.items:[];
-   let changed=false;
-   for(const item of items){
-     const minutes=Math.max(5,Number(item.intervalMinutes||60)),last=Number(item.lastSentAt||0);
-     if(!item.message||now-last<minutes*60000)continue;
-     const channelId=String(item.channelId||row.config?.channelId||'');
-     if(!channelId)continue;
-     const guild=await client.guilds.fetch(row.guild_id).catch(()=>null);const ch=guild?await guild.channels.fetch(channelId).catch(()=>null):null;
-     if(ch?.isTextBased?.()){await ch.send({content:String(item.message).slice(0,2000),allowedMentions:{parse:[]}}).catch(()=>{});item.lastSentAt=now;changed=true}
-   }
-   if(changed)await save(row.guild_id,'recurring',{config:{...row.config,items}});
- }
+ if(!client?.isReady()||migratingRecurring)return;
+ migratingRecurring=true;
+ try{
+  const rows=await db.all("SELECT * FROM ark_module_settings WHERE module_key='recurring' AND COALESCE(config->>'recurringMigratedV1','false')<>'true'");
+  for(const row of rows){
+   const items=Array.isArray(row.config?.items)?row.config.items.map(i=>({...i,channelId:i.channelId||row.config.channelId,enabled:row.enabled&&i.enabled!==false})):[];
+   await recurring.migrate(row.guild_id,items);
+   await db.query("UPDATE ark_module_settings SET enabled=false,config=config||'{\"recurringMigratedV1\":true}'::jsonb WHERE guild_id=$1 AND module_key='recurring'",[row.guild_id]);
+  }
+  await runRecurring(client);
+ }finally{migratingRecurring=false;}
 }
 async function handleBirthdays(client){
  if(!client?.isReady())return;
