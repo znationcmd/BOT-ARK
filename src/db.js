@@ -178,5 +178,5 @@ CREATE TABLE IF NOT EXISTS ark_payment_requests(
  validated_at TIMESTAMPTZ
 );
 
-`);console.log('BOT ARK : Postgres prêt')}
+`);await require('./rp-worlds').create({query,one,all,tx}).init();console.log('ARK RP: schema ready');console.log('BOT ARK : Postgres prêt')}
 module.exports={query,one,all,tx,init,close:()=>pool?.end()};
