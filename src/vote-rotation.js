@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('fs');
 const path=require('path');
+const crypto=require('crypto');
 const CHANNEL='1587179845069181124';
 const URL='https://top-serveurs.net/arksa/vote/ark-extinction-pve-cross-play';
 const KEY='ark_vote_rotation:'+CHANNEL;
@@ -34,7 +35,7 @@ async function banner(ch,current){
  }
  candidates.push(FALLBACK_IMAGE);
  for(const url of [...new Set(candidates.filter(Boolean))]){
-  try{const response=await fetch(url,{signal:AbortSignal.timeout(12000)});if(!response.ok)continue;const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>=1000&&bytes.length<=8*1024*1024){try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(file,bytes);console.log('ARK vote image archived',file);}catch(e){console.warn('ARK vote archive write',e.code||e.message);}return bytes;}}catch(e){console.warn('ARK vote image candidate failed',e.message);}
+  try{const response=await fetch(url,{signal:AbortSignal.timeout(12000)});if(!response.ok)continue;const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>=1000&&bytes.length<=8*1024*1024){try{fs.mkdirSync(dir,{recursive:true});const tmp=file+'.tmp';fs.writeFileSync(tmp,bytes);fs.renameSync(tmp,file);const verified=fs.readFileSync(file);if(!verified.equals(bytes))throw Error('ARK vote persistent verification failed');console.log('ARK vote image archived and verified',file,'sha256='+crypto.createHash('sha256').update(verified).digest('hex'));}catch(e){console.warn('ARK vote archive write',e.code||e.message);}return bytes;}}catch(e){console.warn('ARK vote image candidate failed',e.message);}
  }
  throw Error('ark_vote_image_unavailable_all_sources');
 }
