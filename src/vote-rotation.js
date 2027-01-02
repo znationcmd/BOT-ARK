@@ -20,8 +20,18 @@ async function banner(ch,current){
  if(current)for(const attachment of current.attachments.values())candidates.push(attachment.url);
  const source=await ch.messages.fetch(SOURCE_MESSAGE).catch(()=>null);
  if(source){for(const attachment of source.attachments.values())candidates.push(attachment.url);for(const embed of source.embeds)candidates.push(embed.image?.url,embed.thumbnail?.url);}
- const batch=await ch.messages.fetch({limit:100});
- for(const message of batch.values())for(const attachment of message.attachments.values())if(attachment.id===SOURCE_ATTACHMENT||attachment.name==='ark.webp'||attachment.name==='ark-vote.webp')candidates.push(attachment.url);
+ // Recover historical artwork even when the source message has been deleted.
+ let before;
+ for(let page=0;page<10;page++){
+  const batch=await ch.messages.fetch({limit:100,...(before?{before}:{})}).catch(()=>null);
+  if(!batch?.size)break;
+  for(const message of batch.values())for(const attachment of message.attachments.values()){
+   const name=String(attachment.name||'').toLowerCase();
+   if(attachment.id===SOURCE_ATTACHMENT||name==='ark.webp'||name==='ark-vote.webp'||(isOurs(message,ch.client.user.id)&&/\\.(png|jpe?g|webp|gif)$/.test(name)))candidates.push(attachment.url);
+  }
+  before=batch.last()?.id;
+  if(batch.size<100)break;
+ }
  candidates.push(FALLBACK_IMAGE);
  for(const url of [...new Set(candidates.filter(Boolean))]){
   try{const response=await fetch(url,{signal:AbortSignal.timeout(12000)});if(!response.ok)continue;const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>=1000&&bytes.length<=8*1024*1024){try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(file,bytes);console.log('ARK vote image archived',file);}catch(e){console.warn('ARK vote archive write',e.code||e.message);}return bytes;}}catch(e){console.warn('ARK vote image candidate failed',e.message);}
