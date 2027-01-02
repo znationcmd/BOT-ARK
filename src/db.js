@@ -165,6 +165,7 @@ CREATE TABLE IF NOT EXISTS ark_premium_servers(
  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
  UNIQUE(guild_id,service_id)
 );
+ALTER TABLE ark_premium_servers ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'nitrado', ADD COLUMN IF NOT EXISTS connection JSONB NOT NULL DEFAULT '{}', ADD COLUMN IF NOT EXISTS connection_secret_enc TEXT, ADD COLUMN IF NOT EXISTS connection_check JSONB, ADD COLUMN IF NOT EXISTS last_restart_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS ark_payment_requests(
  id TEXT PRIMARY KEY,
  guild_id TEXT NOT NULL,
