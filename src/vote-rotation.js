@@ -1,4 +1,6 @@
 'use strict';
+const fs=require('fs');
+const path=require('path');
 const CHANNEL='1587179845069181124';
 const URL='https://top-serveurs.net/arksa/vote/ark-extinction-pve-cross-play';
 const KEY='ark_vote_rotation:'+CHANNEL;
@@ -10,7 +12,22 @@ const SOURCE_MESSAGE='1587188333535166674';
 const TITLE='🦖 CMD EXTINCTION ARK — VOTE POUR LE SERVEUR';
 let running=false;
 function payload(imageBuffer){return {embeds:[{title:TITLE,description:'🔥 Soutiens notre communauté ARK: Survival Ascended !\n\n⭐ Vote pour **CMD EXTINCTION ARK** sur Top-Serveurs. Chaque vote aide le serveur à gagner en visibilité.\n\n🎮 **Astraeos • Ragnarok • Dragontopia**\n💜 Merci à tous pour votre soutien !',color:0x9b40e8,image:{url:'attachment://ark-vote.webp'}}],components:[{type:1,components:[{type:2,style:5,label:'🗳️ Voter sur Top-Serveurs',url:URL}]}],allowedMentions:{parse:[]},files:[{attachment:imageBuffer,name:'ark-vote.webp'}]};}
-async function banner(ch,current){const candidates=[];if(current){for(const a of current.attachments.values())candidates.push(a.url);}const source=await ch.messages.fetch(SOURCE_MESSAGE).catch(()=>null);if(source){for(const a of source.attachments.values())candidates.push(a.url);for(const e of source.embeds)candidates.push(e.image?.url,e.thumbnail?.url);}const batch=await ch.messages.fetch({limit:100});for(const m of batch.values()){for(const a of m.attachments.values())if(a.id===SOURCE_ATTACHMENT||a.name==='ark.webp'||a.name==='ark-vote.webp')candidates.push(a.url);}candidates.push(FALLBACK_IMAGE);for(const url of candidates.filter(Boolean)){try{const response=await fetch(url);if(!response.ok)continue;const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>=1000&&bytes.length<=8*1024*1024)return bytes;}catch(e){console.warn('ARK vote image candidate failed',e.message)}}throw Error('ark_vote_image_unavailable_all_sources');}
+async function banner(ch,current){
+ const dir=process.env.CMD_ASSETS_DIR||'/cmd-assets';
+ const file=path.join(dir,'ark-vote.webp');
+ try{if(fs.existsSync(file)){const bytes=fs.readFileSync(file);if(bytes.length>=1000&&bytes.length<=8*1024*1024)return bytes;}}catch(e){console.warn('ARK vote archive read',e.code||e.message);}
+ const candidates=[];
+ if(current)for(const attachment of current.attachments.values())candidates.push(attachment.url);
+ const source=await ch.messages.fetch(SOURCE_MESSAGE).catch(()=>null);
+ if(source){for(const attachment of source.attachments.values())candidates.push(attachment.url);for(const embed of source.embeds)candidates.push(embed.image?.url,embed.thumbnail?.url);}
+ const batch=await ch.messages.fetch({limit:100});
+ for(const message of batch.values())for(const attachment of message.attachments.values())if(attachment.id===SOURCE_ATTACHMENT||attachment.name==='ark.webp'||attachment.name==='ark-vote.webp')candidates.push(attachment.url);
+ candidates.push(FALLBACK_IMAGE);
+ for(const url of [...new Set(candidates.filter(Boolean))]){
+  try{const response=await fetch(url,{signal:AbortSignal.timeout(12000)});if(!response.ok)continue;const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>=1000&&bytes.length<=8*1024*1024){try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(file,bytes);console.log('ARK vote image archived',file);}catch(e){console.warn('ARK vote archive write',e.code||e.message);}return bytes;}}catch(e){console.warn('ARK vote image candidate failed',e.message);}
+ }
+ throw Error('ark_vote_image_unavailable_all_sources');
+}
 function isOurs(m,bot){return m?.author?.id===bot&&m.embeds?.[0]?.title===TITLE;}
 const CMD_TITLE='🦖 CMD EXTINCTION ARK — VOTE SUR CMD TOP SERVEUR';
 const CMD_KEY='ark_cmd_vote_rotation:'+CHANNEL;
