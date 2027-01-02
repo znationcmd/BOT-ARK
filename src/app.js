@@ -3,6 +3,7 @@ const db=require('./db'),s=require('./service'),v=require('./validation'),bot=re
 const {fail}=require('./errors');
 const neuria=require('./neuria');
 const rpDomain=require('./rp-worlds'),rp=rpDomain.create(db);
+const hosting=require('./hosting-service.cjs').service(db,premium,vault);
 const asyncRoute=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res,next)).catch(next);
 const safeConfig=c=>{const {nitrado_token_enc,webhook_secret_hash,...safe}=c;return {...safe,nitradoConnected:Boolean(nitrado_token_enc),webhookReady:Boolean(webhook_secret_hash)}};
 function verifyDiscordBridgeToken(token){
@@ -40,6 +41,7 @@ function app(){
   next();
  };
 
+ const hostingStaff=(req,res,next)=>{if(!req.rpStaff)fail('forbidden',403);next()};
  const attemptMap=new Map();function limit(req){const now=Date.now();const key=req.ip;let item=attemptMap.get(key);if(!item||now-item.at>900000)item={at:now,n:0};item.n++;attemptMap.set(key,item);if(item.n>12)fail('rateLimit',429);if(attemptMap.size>2000)for(const [key,item]of attemptMap)if(now-item.at>900000)attemptMap.delete(key)}
  const regenerate=req=>new Promise((resolve,reject)=>req.session.regenerate(e=>e?reject(e):resolve()));
  const save=req=>new Promise((resolve,reject)=>req.session.save(e=>e?reject(e):resolve()));
@@ -159,11 +161,16 @@ function app(){
  route('post','/api/top-servers/:id/visit',async(req,res)=>res.json(await s.visitTopServer(req.params.id,req.ip,req.get('user-agent')||'')));
  route('post','/api/file-validator',login,staff,async(req,res)=>res.json(fileValidator.validateFile(String(req.body.filename||''),String(req.body.content||''))));
  route('get','/api/premium/plans',async(req,res)=>res.json({paypalUrl:premium.PAYPAL_URL,plans:premium.PLANS}));
- route('get','/api/premium',login,scope,async(req,res)=>res.json(await premium.status(req.g,actor(req))));
+ route('get','/api/premium',login,rpScope,async(req,res)=>res.json(await premium.status(req.g,actor(req))));
  route('post','/api/premium/payment-request',login,scope,async(req,res)=>res.json(await premium.requestPayment(req.g,actor(req),String(req.body.product||''),String(req.body.billing||''))));
  route('post','/api/premium/redeem',login,scope,async(req,res)=>res.json(await premium.redeem(req.g,actor(req),String(req.body.code||''))));
- route('post','/api/premium/servers',login,scope,async(req,res)=>res.json(await premium.registerServer(req.g,actor(req),req.body.label,req.body.serviceId)));
- route('delete','/api/premium/servers/:id',login,scope,async(req,res)=>res.json(await premium.removeServer(req.g,req.params.id)));
+ route('post','/api/premium/servers',login,rpScope,hostingStaff,async(req,res)=>res.json(await hosting.register(req.g,actor(req),{provider:'nitrado',mode:'nitrado',name:req.body.label,nitradoId:req.body.serviceId,game:'ark'})));
+ route('delete','/api/premium/servers/:id',login,rpScope,hostingStaff,async(req,res)=>res.json(await premium.removeServer(req.g,req.params.id)));
+ route('get','/api/hosting',login,rpScope,hostingStaff,async(req,res)=>res.json(await hosting.list(req.g,actor(req))));
+ route('post','/api/hosting/test',login,rpScope,hostingStaff,async(req,res)=>res.json(await hosting.check(req.g,req.body)));
+ route('post','/api/hosting/register',login,rpScope,hostingStaff,async(req,res)=>res.json(await hosting.register(req.g,actor(req),req.body)));
+ route('post','/api/hosting/:id/test',login,rpScope,hostingStaff,async(req,res)=>res.json(await hosting.retest(req.g,req.params.id)));
+ route('post','/api/hosting/:id/restart',login,rpScope,hostingStaff,async(req,res)=>res.json(await hosting.restart(req.g,req.params.id,req.body?.confirm)));
  route('get','/api/tools/observed-map',login,scope,async(req,res)=>{if(req.session.role!=='owner'&&String(req.session.guildId)!==req.g)fail('forbidden',403);if(req.session.role!=='owner'&&req.session.role!=='admin')fail('forbidden',403);const serverId=String(req.query.serverId||'');if(!serverId)fail('selectServer');const rows=await db.all("SELECT payload,created_at,id FROM cmd_ephemeral_logs WHERE guild_id=$1 AND server_id=$2 AND kind IN ('movement','killfeed') ORDER BY created_at DESC LIMIT 1000",[req.g,serverId]);const events=rows.map(r=>({...r.payload,id:String(r.id),guildId:req.g,serverId,timestamp:new Date(r.created_at).getTime()}));res.json({points:require('../lib/cmd-observed-map').observedMap(events,{guildId:req.g,serverId}),source:'observed_logs'});});
  route('post','/api/tools/breeding',login,async(req,res)=>{try{const {inheritance,targetProbability}=require('../lib/cmd-breeding');const stats=inheritance(req.body||{});res.json({stats,probability:targetProbability(stats)});}catch(e){res.status(400).json({error:'invalid_breeding_input'});}});
  route('post','/api/tools/mutations',login,async(req,res)=>{try{res.json(require('../lib/cmd-mutations').mutationProbability(req.body||{}));}catch(e){res.status(400).json({error:'invalid_mutation_input'});}});
