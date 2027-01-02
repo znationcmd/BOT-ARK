@@ -2,6 +2,7 @@ const express=require('express'),session=require('express-session'),helmet=requi
 const db=require('./db'),s=require('./service'),v=require('./validation'),bot=require('./bot'),nitrado=require('./nitrado'),vault=require('./crypto'),Store=require('./session'),premium=require('./premium'),fileValidator=require('./file-validator'),modules=require('./modules');
 const {fail}=require('./errors');
 const neuria=require('./neuria');
+const rpDomain=require('./rp-worlds'),rp=rpDomain.create(db);
 const asyncRoute=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res,next)).catch(next);
 const safeConfig=c=>{const {nitrado_token_enc,webhook_secret_hash,...safe}=c;return {...safe,nitradoConnected:Boolean(nitrado_token_enc),webhookReady:Boolean(webhook_secret_hash)}};
 function verifyDiscordBridgeToken(token){
@@ -25,6 +26,20 @@ function app(){
  const cmdMcpGuard=(req,res,next)=>{const secret=String(process.env.CMD_MCP_SECRET||''),supplied=String(req.get('x-cmd-mcp-secret')||'');if(secret.length<32||supplied.length!==secret.length)fail('unauthorized',401);if(!crypto.timingSafeEqual(Buffer.from(secret),Buffer.from(supplied)))fail('unauthorized',401);next()};
  const scope=(req,res,next)=>{const g=String(req.query.guild||req.body.guild||req.session.guildId||'');if(!g)fail('selectGuild');req.g=g;next()};
  const actor=req=>req.session.user;
+ // RP data and transactions never cross the selected Discord community.
+ const rpScope=async(req,res,next)=>{
+  const g=String(req.query.guild||req.body?.guild||req.session.guildId||'');
+  if(!/^\d{15,22}$/.test(g))fail('selectGuild',400);
+  const owner=req.session.role==='owner';
+  if(!owner&&String(req.session.guildId)!==g)fail('forbidden',403);
+  const access=owner?'owner':await bot.guildAccess(g,req.session.user);
+  if(!access)fail('forbidden',403);
+  if(!await db.one('SELECT id FROM ark_guilds WHERE id=$1',[g]))fail('notFound',404);
+  req.g=g;req.rpStaff=access==='owner'||access==='admin';
+  req.rpActor=String(req.session.discordAccountUserId||req.session.user);
+  next();
+ };
+
  const attemptMap=new Map();function limit(req){const now=Date.now();const key=req.ip;let item=attemptMap.get(key);if(!item||now-item.at>900000)item={at:now,n:0};item.n++;attemptMap.set(key,item);if(item.n>12)fail('rateLimit',429);if(attemptMap.size>2000)for(const [key,item]of attemptMap)if(now-item.at>900000)attemptMap.delete(key)}
  const regenerate=req=>new Promise((resolve,reject)=>req.session.regenerate(e=>e?reject(e):resolve()));
  const save=req=>new Promise((resolve,reject)=>req.session.save(e=>e?reject(e):resolve()));
@@ -83,7 +98,20 @@ function app(){
  route('post','/api/tickets/:id/message',login,scope,async(req,res)=>{const message=await s.ticketMessage(req.g,actor(req),req.session.name,req.params.id,String(req.body.body||''),req.session.role!=='player');const ticket=await s.ticket(req.g,actor(req),req.params.id,true);try{await bot.mirrorMessage(ticket,req.session.name,message.body)}catch(e){await s.audit(req.g,'BOT ARK','ticket.mirror_pending',{id:ticket.id})}res.json(message)});
  route('post','/api/tickets/:id/close',login,scope,async(req,res)=>{const row=await s.closeTicket(req.g,actor(req),req.params.id,req.session.role!=='player');await bot.closeTicketChannel(row).catch(()=>{});res.json({ok:true})});
  route('get','/api/economy',login,scope,async(req,res)=>res.json(await s.economy(req.g,actor(req))));
- route('post','/api/rp/profile',login,scope,async(req,res)=>res.json(await s.saveRpProfile(req.g,actor(req),req.body||{})));
+ route('post','/api/rp/profile',login,rpScope,async(req,res)=>res.json(await s.saveRpProfile(req.g,actor(req),req.body||{})));
+ route('get','/api/rp/worlds',login,rpScope,async(req,res)=>res.json(await rp.list(req.g,req.rpStaff)));
+ route('get','/api/rp/worlds/:map',login,rpScope,async(req,res)=>res.json(await rp.get(req.g,req.params.map,req.rpActor,req.rpStaff)));
+ route('post','/api/rp/worlds/:map/config',login,rpScope,async(req,res)=>res.json(await rp.configure(req.g,req.params.map,req.body.label,req.body,req.rpActor,req.rpStaff)));
+ route('post','/api/rp/worlds/:map/action',login,rpScope,async(req,res)=>res.json(await rp.act(req.g,req.params.map,req.rpActor,req.rpStaff,req.body||{})));
+ route('post','/api/rp/worlds/:map/neuria',login,rpScope,async(req,res)=>{
+  if(!req.rpStaff)fail('forbidden',403);
+  const world=await rp.get(req.g,req.params.map,req.rpActor,true);
+  if(!world.config.enabled||!world.config.modules.neuria||!world.config.modules.events)fail('NEURIA RP désactivée sur cette carte',409);
+  const prompt=String(req.body.prompt||'').trim();if(!prompt||prompt.length>550)fail('Question invalide',400);
+  const result=await neuria.askNeuria({message:'Propose un scénario fictif de Roleplay ARK pour la carte '+world.label+' (mode '+world.config.mode+'). Aucune action automatique en jeu. Demande du MJ : '+prompt,history:[]});
+  res.status(result.status).json(result.body);
+ });
+
  route('post','/api/economy/transfer',login,scope,async(req,res)=>res.json(await s.transferCredits(req.g,actor(req),String(req.body.userId||''),req.body.amount)));
  route('post','/api/economy/credit',login,staff,scope,async(req,res)=>res.json(await s.grantCredits(req.g,actor(req),String(req.body.userId||''),req.body.amount)));
  route('post','/api/shop/items',login,staff,scope,async(req,res)=>res.json(await s.addShopItem(req.g,actor(req),req.body)));
