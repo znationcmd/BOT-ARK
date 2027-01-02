@@ -17,7 +17,7 @@ async function activeSubscription(g,user,product){
  return db.one("SELECT * FROM ark_premium_subscriptions WHERE guild_id=$1 AND user_id=$2 AND product=$3 AND expires_at>NOW() ORDER BY expires_at DESC LIMIT 1",[g,user,product]);
 }
 async function status(g,user){
- const [multi,battle,servers]=await Promise.all([activeSubscription(g,user,'multiserver'),activeSubscription(g,user,'battlepass'),db.all('SELECT * FROM ark_premium_servers WHERE guild_id=$1 ORDER BY id',[g])]);
+ const [multi,battle,servers]=await Promise.all([activeSubscription(g,user,'multiserver'),activeSubscription(g,user,'battlepass'),db.all("SELECT id,guild_id,label,service_id,created_at,provider,connection->>'mode' AS mode,connection->>'map' AS map,connection_check FROM ark_premium_servers WHERE guild_id=$1 ORDER BY id",[g])]);
  const freeOwner=complimentary(user);return {paypalUrl:PAYPAL_URL,plans:PLANS,multiserver:multi||null,battlepass:battle||null,maxServers:freeOwner?null:(multi?20:1),unlimitedServers:freeOwner,servers,complimentary:freeOwner};
 }
 async function requestPayment(g,user,product,billing){
