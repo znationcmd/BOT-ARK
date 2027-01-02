@@ -131,6 +131,24 @@ function app(){
    const result=await bot.tribePermissions(req.g,actor(req),req.session.role==='owner',req.body);
    await s.audit(req.g,actor(req),'tribe.permissions.updated');res.json(result);
   });
+ route('get','/api/event-channels',login,staff,scope,async(req,res)=>{
+  const channels=await bot.guildChannels(req.g);
+  const row=await db.one('SELECT config FROM ark_guilds WHERE id=$1',[req.g]);
+  res.json({channels,selected:row?.config?.event_channels||{},restartImageMessageId:row?.config?.restart_image_message_id||'',restartImageCustomizable:true});
+ });
+ route('post','/api/event-channels',login,staff,scope,async(req,res)=>{
+  const allowed=['welcome','leave','logs','killfeed','build','alerts','restart'];
+  const available=await bot.guildChannels(req.g);
+  const ids=new Set((Array.isArray(available)?available:available.channels||[]).map(c=>String(c.id)));
+  const selected={};
+  for(const key of allowed){const id=String(req.body?.[key]||'').trim();if(id&&!ids.has(id))return res.status(400).json({error:'Salon non autorisé : '+key});selected[key]=id;}
+  const imageId=String(req.body?.restartImageMessageId||'').trim();
+  if(imageId&&!/^\\d{15,22}$/.test(imageId))return res.status(400).json({error:'ID du message image invalide'});
+  await db.query('UPDATE ark_guilds SET config=config||$2::jsonb WHERE id=$1',[req.g,JSON.stringify({event_channels:selected,restart_image_message_id:imageId})]);
+  await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',
+   ['ark_restart_notice:settings:'+req.g,JSON.stringify({channelId:selected.restart,imageMessageId:imageId})]);
+  res.json({ok:true,selected});
+ });
  route('get','/api/settings',login,staff,scope,async(req,res)=>{const row=await db.one('SELECT config FROM ark_guilds WHERE id=$1',[req.g]);if(!row)fail('notFound',404);res.json(safeConfig(row.config))});
  route('post','/api/settings',login,staff,scope,async(req,res)=>{const input=v.settings.parse(req.body);const {nitrado_token,...config}=input;if(nitrado_token)config.nitrado_token_enc=vault.encrypt(nitrado_token);await db.query('UPDATE ark_guilds SET config=config||$2::jsonb WHERE id=$1',[req.g,JSON.stringify(config)]);await s.audit(req.g,actor(req),'settings.updated');res.json({ok:true})});
  route('post','/api/settings/webhook',login,staff,scope,async(req,res)=>{const token=crypto.randomBytes(32).toString('base64url');await db.query('UPDATE ark_guilds SET config=config||$2::jsonb WHERE id=$1',[req.g,JSON.stringify({webhook_secret_hash:s.sha(token)})]);await s.audit(req.g,actor(req),'webhook.rotated');res.json({secret:token,url:process.env.PUBLIC_BASE_URL+'/api/webhook/'+req.g})});
