@@ -652,6 +652,21 @@ async function start(credentials){if(connecting)fail('working');connecting=true;
  ready.catch(()=>{});await candidate.login(token);await ready;
  publishOfficialPortal(candidate).catch(e=>console.warn('OFFICIAL PORTAL '+e.message));
  communityEvents.selfTest(candidate,'ark').catch(e=>console.warn('community test:',e.message));
+ (async()=>{
+  const {MAP_CHANNELS}=require('./official-killfeed-artwork');
+  for(const [map,id] of Object.entries(MAP_CHANNELS)){
+   const key='killfeed:test:20270102:'+map;
+   try{
+    if(await db.one('SELECT value FROM ark_system WHERE key=$1',[key]))continue;
+    const ch=await candidate.channels.fetch(id).catch(()=>null);
+    if(!ch?.isTextBased()||ch.guildId!=='1413520544657313904'){console.warn('ARK killfeed test unavailable '+map);continue;}
+    const m=await ch.send({embeds:[{title:'☠️ KILLFEED • '+map+' — TEST',color:0xb32630,description:'🧪 **SIMULATION** — aucune mort réelle.\\nVictime : Survivant test\\nCause : simulation',footer:{text:'CMD EXTINCTION ARK • Test de publication'},timestamp:new Date().toISOString()}],allowedMentions:{parse:[]}});
+    await db.query('INSERT INTO ark_system(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[key,m.id]);
+    console.log('ARK KILLFEED TEST PUBLISHED '+map+' '+m.id);
+   }catch(e){console.warn('ARK killfeed test failed '+map+' '+(e.code||e.message));}
+  }
+ })().catch(e=>console.warn('ARK killfeed test runner',e.message));
+
  communityEvents.backfillInterpol(candidate,'ark').catch(e=>console.warn('INTERPOL backfill:',e.message));
  const old=client;client=candidate;applicationId=id;lastError=null;old?.destroy();console.log('BOT ARK connecté :',client.user.tag);
  if(globalArkPinCleanupTimer)clearInterval(globalArkPinCleanupTimer);
